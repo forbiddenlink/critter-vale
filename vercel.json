@@ -3,15 +3,42 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=()" },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=()"
+        },
         {
           "key": "Content-Security-Policy-Report-Only",
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://g.spiral.ai https://f4220df6752db5724ae9a952a6c06bd6.r2.cloudflarestorage.com; media-src 'self' blob:; connect-src 'self' https://g.spiral.ai https://f4220df6752db5724ae9a952a6c06bd6.r2.cloudflarestorage.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     }
-  ]
+  ],
+  "rewrites": [
+    {
+      "source": "/c/:d/og.png",
+      "destination": "/api/card?d=:d&og=1"
+    },
+    {
+      "source": "/c/:d",
+      "destination": "/api/card?d=:d"
+    }
+  ],
+  "functions": {
+    "api/card.js": {
+      "includeFiles": "api/_assets/**"
+    }
+  }
 }

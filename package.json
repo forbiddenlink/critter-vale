@@ -20,8 +20,10 @@
     "vitest": "5.0.5"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@upstash/ratelimit": "^2.2.0",
     "@upstash/redis": "^1.39.0",
+    "satori": "^0.63.2",
     "three": "^0.187.0"
   },
   "pnpm": {
