@@ -140,6 +140,21 @@ hud.addEventListener("keydown", (event: KeyboardEvent): void => {
   if (event.key.startsWith("Arrow")) event.stopPropagation();
 });
 hud.addEventListener("click", (event: MouseEvent): void => {
+  const shareButton = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>(".party-share") : null;
+  if (shareButton) {
+    const mate = team[Number(shareButton.dataset.index)];
+    if (!mate || shareButton.disabled) return;
+    shareButton.disabled = true;
+    void import("./ui/critterShare")
+      .then(({ shareCritter }) => shareCritter(mate))
+      .then((outcome) => {
+        if (outcome === "copied") showToast(`Card link for ${mate.species.name} copied.`);
+        else if (outcome === "shared") showToast(`${mate.species.name}'s card shared.`);
+        else if (outcome === "failed") showToast("Could not share this card.");
+      })
+      .finally(() => { shareButton.disabled = false; });
+    return;
+  }
   const button = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>(".party-lead") : null;
   if (!button || world.inputBlocked()) return;
   const index = Number(button.dataset.index);
@@ -174,7 +189,7 @@ function drawHud() {
   hud.innerHTML = `<div class="hud-heading"><strong>Critter Vale<span aria-hidden="true">✳</span></strong><span class="hud-location">SPROUT HOLLOW</span></div>
     <div class="hud-resources"><span>${sprigs} <small>Sprigs</small></span><span>${caughtIds.size} <small>caught</small></span><span>${crests.size}/3 <small>crests</small></span></div>
     <div class="hud-party-title">YOUR TEAM <span>${team.length} / ${MAX_TEAM}</span></div>
-    <div class="hud-party" role="region" aria-label="Your party" tabindex="0">${team.map((m, index) => `<div class="hud-critter"><img src="${spriteUrl(m.species.id)}" alt="" width="42" height="42"><div><span>${m.species.name}<small>Lv ${m.level}</small></span><div class="hud-hp" role="meter" aria-label="${m.species.name} HP" aria-valuemin="0" aria-valuemax="${m.maxHp}" aria-valuenow="${m.hp}"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div><p class="party-trait">${m.species.element} · ${quirkDef(m.quirk).name}</p><p class="party-xp">${m.level >= 100 ? "Max level" : `${m.xp} / ${xpToNext(m.level)} XP to Lv ${m.level + 1}`}</p></div><small>${m.hp}/${m.maxHp}</small><button class="party-lead" data-index="${index}" aria-label="${index === leadIndex ? `${m.species.name} leads your next battle` : `Make ${m.species.name} your lead critter`}"${index === leadIndex || m.hp <= 0 ? " disabled" : ""}>${index === leadIndex ? "Leading" : m.hp <= 0 ? "Fainted" : "Lead"}</button></div>`).join("")}</div>
+    <div class="hud-party" role="region" aria-label="Your party" tabindex="0">${team.map((m, index) => `<div class="hud-critter"><img src="${spriteUrl(m.species.id)}" alt="" width="42" height="42"><div><span>${m.species.name}<small>Lv ${m.level}</small></span><div class="hud-hp" role="meter" aria-label="${m.species.name} HP" aria-valuemin="0" aria-valuemax="${m.maxHp}" aria-valuenow="${m.hp}"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div><p class="party-trait">${m.species.element} · ${quirkDef(m.quirk).name}</p><p class="party-xp">${m.level >= 100 ? "Max level" : `${m.xp} / ${xpToNext(m.level)} XP to Lv ${m.level + 1}`}</p></div><small>${m.hp}/${m.maxHp}</small><button class="party-lead" data-index="${index}" aria-label="${index === leadIndex ? `${m.species.name} leads your next battle` : `Make ${m.species.name} your lead critter`}"${index === leadIndex || m.hp <= 0 ? " disabled" : ""}>${index === leadIndex ? "Leading" : m.hp <= 0 ? "Fainted" : "Lead"}</button><button class="party-share" data-index="${index}" aria-label="Share a card link for ${m.species.name}">Share card</button></div>`).join("")}</div>
     <div class="hud-objective"><span class="eyebrow">NEXT IN YOUR JOURNAL</span><p>${objective}</p></div>
     <details class="hud-notes"><summary>Trail notes &amp; controls</summary><p>Caught: ${caught.length ? caught.join(", ") : "none yet"}</p><small>WASD / arrows · grass = wild critters · E talk/enter · green pad heals · C = Dex</small><p>Ember ${crests.has("Ember") ? "✓" : "no"} · Aqua ${crests.has("Aqua") ? "✓" : "no"} · Leaf ${crests.has("Leaf") ? "✓" : "no"}</p></details>`;
 }
