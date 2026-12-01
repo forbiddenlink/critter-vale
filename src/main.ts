@@ -14,7 +14,8 @@ import type { Critter } from "./game/battle";
 import { SPECIES, STARTERS } from "./game/critters";
 import type { Element } from "./game/critters";
 import { runBattle } from "./ui/battleUI";
-import { openDex, attachHolo } from "./ui/dex";
+import { openDex } from "./ui/dex";
+import { mountTrailMap, beatsOf } from "./ui/trailMap";
 import { registerCustom, cacheCustomSprite, pruneCustomSprites, spriteEvents } from "./game/customSpecies";
 import type { SpriteReadyDetail } from "./game/customSpecies";
 import type { CustomSpecies } from "./game/customSpecies";
@@ -715,65 +716,80 @@ function resumeFromSave(s: SaveData) {
 }
 
 // --- title screen + starter select ---
+// Trailhead positions on the 800 x 600 trail sheet (see ui/trailMap.ts and the .cycle SVG below).
+const TRAILHEADS: Record<string, { x: number; y: number }> = { Ember: { x: 130, y: 330 }, Leaf: { x: 420, y: 80 }, Aqua: { x: 680, y: 330 } };
+const MAP_TOOLS = `<g class="sym" aria-hidden="true"><path d="M140 170 l26 -38 l26 38 z M153 152 l13 -20"/><path d="M310 520 l22 -30 l22 30 z M332 490 v30"/><path d="M500 512 q22 -26 44 0 M496 512 h52"/></g>`;
+const KEY_ROWS: [string, string][] = [["ember", "Ember trail beats Leaf"], ["leaf", "Leaf trail beats Aqua"], ["aqua", "Aqua trail beats Ember"]];
+
+function beginWith(id: string, title: HTMLElement) {
+  if (team.length) return;
+  team.push(makeCritter(id, 6));
+  Object.assign(bag, starterBag()); // Prof. Hollis's starting kit
+  sprigs = STARTER_SPRIGS;
+  syncDex();
+  startMusic();
+  sfx("levelup");
+  title.classList.add("fade");
+  setTimeout(() => title.remove(), 500);
+  world.resume();
+  drawHud();
+  persist();
+}
+
 function showTitle(notice?: string) {
   const title = document.createElement("div");
   title.className = "title";
   title.innerHTML = `
     <div class="title-inner">
-      <header class="title-masthead"><span class="wordmark" aria-hidden="true">CV</span><span>THE VALE FIELD JOURNAL</span><span class="edition">A creature-collecting adventure</span></header>
-      <div class="title-intro">
-        <span class="eyebrow">YOUR ADVENTURE STARTS SMALL</span>
-        <h1>Critter Vale</h1>
-        <p>A curious world. A little wild company. Explore the Vale, raise your team, and find a partner for every adventure.</p>
-      </div>
-      <span class="title-scroll-note">Scroll to meet all three partners ↓</span>
-      ${notice ? `<p class="notice" role="alert">${notice}</p>` : ""}
-      <div class="starters">
-        <svg class="cycle" viewBox="0 0 1100 540" aria-hidden="true" focusable="false">
-          <g class="arc-ember"><path d="M183 272 C183 160 260 122 380 122"/><polygon class="head" points="398,122 378,111 378,133"/><rect class="tag" x="206" y="136" width="70" height="26" rx="13"/><text x="241" y="154" text-anchor="middle">BEATS</text></g>
-          <g class="arc-leaf"><path d="M720 122 C840 122 917 160 917 262"/><polygon class="head" points="917,280 906,260 928,260"/><rect class="tag" x="825" y="136" width="70" height="26" rx="13"/><text x="860" y="154" text-anchor="middle">BEATS</text></g>
-          <g class="arc-aqua"><path d="M760 470 C680 520 420 520 350 472"/><polygon class="head" points="338,466 358,466 348,484"/><rect class="tag" x="515" y="494" width="70" height="26" rx="13"/><text x="550" y="512" text-anchor="middle">BEATS</text></g>
-        </svg>
-        <div class="starter-core">
-          <h2>Choose your first partner</h2>
-          <span>THREE ELEMENTS. ONE FIRST FRIEND.</span>
-          <p class="hint">Ember beats Leaf · Leaf beats Aqua · Aqua beats Ember</p>
+      <div class="title-side">
+        <header class="title-masthead"><span class="wordmark" aria-hidden="true">CV</span><span>THE VALE FIELD JOURNAL</span></header>
+        <div class="title-intro">
+          <span class="eyebrow">TRAIL SHEET 01 &middot; THE VALE</span>
+          <h1>Critter Vale</h1>
+          <p>A curious world. A little wild company. Explore the Vale, raise your team, and find a partner for every adventure.</p>
         </div>
+        ${notice ? `<p class="notice" role="alert">${notice}</p>` : ""}
+        <span class="title-scroll-note">Scroll to meet all three partners &darr;</span>
+        <section class="map-key" aria-label="Map key">
+          <h2>Choose your first partner</h2>
+          <ul>${KEY_ROWS.map(([k, t]) => `<li><i class="swatch ${k}" aria-hidden="true"></i>${t}</li>`).join("")}</ul>
+          <p class="hint"><span class="hint-pin">Drag the pin onto a trailhead, or press one, to begin.</span><span class="hint-tap">Press a trailhead to begin.</span></p>
+        </section>
+      </div>
+      <div class="starters">
+        <svg class="cycle" viewBox="0 0 800 600" aria-hidden="true" focusable="false">
+          <defs><pattern id="contour" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 40 q16 -14 32 0 t32 0 M0 8 q16 -14 32 0 t32 0"/></pattern></defs>
+          <path class="land" d="M70 250 C60 130 200 70 330 90 C420 40 560 50 640 120 C740 190 760 330 720 400 C690 500 560 540 440 530 C320 560 150 540 90 450 C60 400 80 320 70 250 Z"/>
+          <path class="land-hatch" d="M70 250 C60 130 200 70 330 90 C420 40 560 50 640 120 C740 190 760 330 720 400 C690 500 560 540 440 530 C320 560 150 540 90 450 C60 400 80 320 70 250 Z"/>
+          <path class="lake" d="M380 505 C420 480 520 480 560 510 C580 545 520 575 450 570 C390 565 350 530 380 505 Z"/>
+          <path class="contour" d="M150 250 C150 180 250 140 330 150 C400 110 520 120 580 170 C650 220 660 320 620 360 C590 440 520 470 440 460 C340 480 220 460 170 400 C140 360 150 300 150 250 Z"/>
+          ${MAP_TOOLS}
+          <g class="arc-ember"><path class="casing" d="M176 292 C200 220 210 140 270 110 S320 78 352 78"/><path class="road" pathLength="1" d="M176 292 C200 220 210 140 270 110 S320 78 352 78"/><polygon class="head" points="366,78 346,67 346,89"/><g class="sign" transform="translate(222 178) rotate(-8)"><path d="M-34 -13 H30 L42 0 L30 13 H-34 Z"/><text x="-2" y="4" text-anchor="middle">BEATS</text></g></g>
+          <g class="arc-leaf"><path class="casing" d="M486 82 C560 70 610 120 620 170 S650 220 671 250"/><path class="road" pathLength="1" d="M486 82 C560 70 610 120 620 170 S650 220 671 250"/><polygon class="head" points="674,272 659,248 683,250"/><g class="sign" transform="translate(636 150) rotate(10)"><path d="M-34 -13 H30 L42 0 L30 13 H-34 Z"/><text x="-2" y="4" text-anchor="middle">BEATS</text></g></g>
+          <g class="arc-aqua"><path class="casing" d="M618 340 C560 410 470 390 400 410 S280 350 208 338"/><path class="road" pathLength="1" d="M618 340 C560 410 470 390 400 410 S280 350 208 338"/><polygon class="head" points="192,338 212,327 212,349"/><g class="sign" transform="translate(432 404) rotate(-6)"><path d="M-34 -13 H30 L42 0 L30 13 H-34 Z"/><text x="-2" y="4" text-anchor="middle">BEATS</text></g></g>
+        </svg>
         ${STARTERS.map((id, index) => {
           const s = SPECIES[id];
-          const strength = s.element === "Ember" ? "Leaf" : s.element === "Aqua" ? "Ember" : "Aqua";
+          const strength = beatsOf(s.element) ?? "";
           const temperament = s.element === "Ember" ? "A spark of possibility." : s.element === "Aqua" ? "Go with the current." : "Room to grow wild.";
-          return `<button class="starter holo" data-id="${id}" data-el="${s.element}" data-beats="${s.element} beats ${strength}" style="--c:${s.color}">
-            <span class="specimen-index">PARTNER 0${index + 1}<span class="s-el">${s.element}</span></span>
+          const at = TRAILHEADS[s.element];
+          return `<button class="starter" data-id="${id}" data-el="${s.element}" data-beats="${s.element} beats ${strength}" data-x="${at.x}" data-y="${at.y}" style="--c:${s.color};--x:${(at.x / 8).toFixed(2)}%;--y:${(at.y / 6).toFixed(2)}%">
             <span class="specimen-art"><img src="/sprites/${id}-title.webp" width="240" height="240" alt="" fetchpriority="high"></span>
-            <span class="specimen-copy"><span class="s-name">${s.name}</span><span class="s-description">${temperament}</span></span>
-            <span class="starter-facts"><span>Strong against ${strength}</span><span>Lv 6</span></span>
-            <span class="starter-cta">Begin with ${s.name}<span aria-hidden="true">↗</span></span>
+            <span class="specimen-plate">
+              <span class="specimen-index">PARTNER 0${index + 1}<span class="s-el">${s.element}</span></span>
+              <span class="specimen-copy"><span class="s-name">${s.name}</span><span class="s-description">${temperament}</span></span>
+              <span class="starter-facts"><span>Strong against ${strength}</span><span>Lv 6</span></span>
+              <span class="starter-cta">Begin with ${s.name}<span aria-hidden="true">&rarr;</span></span>
+            </span>
           </button>`;
         }).join("")}
+        <span class="pin" aria-hidden="true"><svg viewBox="0 0 36 52" width="36" height="52"><ellipse class="pin-shadow" cx="18" cy="49" rx="9" ry="3"/><path d="M18 48 C6 32 3 26 3 18 a15 15 0 0 1 30 0 c0 8 -3 14 -15 30 Z"/><circle cx="18" cy="18" r="6"/></svg></span>
       </div>
-      <footer class="title-footer"><p><kbd>WASD</kbd> move <span>·</span> <kbd>E</kbd> interact <span>·</span> Touch controls on mobile</p><small>Progress saves in this browser. No account needed.</small></footer>
+      <footer class="title-footer"><p><kbd>WASD</kbd> move <span>&middot;</span> <kbd>E</kbd> interact <span>&middot;</span> Touch controls on mobile</p><small>Progress saves in this browser. No account needed.</small></footer>
     </div>`;
   document.body.appendChild(title);
-  attachHolo(title.querySelector(".starters") as HTMLElement);
   title.querySelector<HTMLButtonElement>(".starter")?.focus(); // keyboard players land on the first partner, not the mute button
-
-  title.querySelectorAll<HTMLButtonElement>(".starter").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (team.length) return;
-      team.push(makeCritter(btn.dataset.id!, 6));
-      Object.assign(bag, starterBag()); // Prof. Hollis's starting kit
-      sprigs = STARTER_SPRIGS;
-      syncDex();
-      startMusic();
-      sfx("levelup");
-      title.classList.add("fade");
-      setTimeout(() => title.remove(), 500);
-      world.resume();
-      drawHud();
-      persist();
-    });
-  });
+  mountTrailMap(title.querySelector(".starters") as HTMLElement, (id) => beginWith(id, title)); // after focus, so the pin starts at home
 }
 
 const UNREADABLE_SAVE = "Your saved game could not be read, so we are starting fresh.";
