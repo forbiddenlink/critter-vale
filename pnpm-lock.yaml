@@ -17,10 +17,10 @@ importers:
         specifier: ^2.6.2
         version: 2.6.2
       '@upstash/ratelimit':
-        specifier: ^2.2.0
-        version: 2.2.0(@upstash/redis@1.41.1)
+        specifier: ^2.2.2
+        version: 2.2.2(@upstash/redis@1.41.1)
       '@upstash/redis':
-        specifier: ^1.39.0
+        specifier: ^1.41.1
         version: 1.41.1
       satori:
         specifier: ^0.63.2
@@ -405,8 +405,8 @@ packages:
     resolution: {integrity: sha512-7qJHGxpQgQr9/vmeS1PktEwvNAF7TI4iJDi8Pu2CFZ9YUGHZH4fOP5TfYlZ4aVxfopnELiE4BS4FBjyK7V1/xQ==}
     engines: {node: '>=16.0.0'}
 
-  '@upstash/ratelimit@2.2.0':
-    resolution: {integrity: sha512-gSydXspG6TJKTh71/gGGv4IGDjD9rXglQfm2jAue2kh4bcfWtEAsG1NW4OqzZd/hubJPojsbOU6AMdS6Xqh0tQ==}
+  '@upstash/ratelimit@2.2.2':
+    resolution: {integrity: sha512-tjICpQrbqnPqPMor+hE3d4jOr1w2WFsMZkm5jKJzxP2elljYm505wBrif1r/orSeTCnjUJyCcObWCG+tGNb/0Q==}
     peerDependencies:
       '@upstash/redis': ^1.38.2
 
@@ -988,7 +988,7 @@ snapshots:
     dependencies:
       '@upstash/redis': 1.41.1
 
-  '@upstash/ratelimit@2.2.0(@upstash/redis@1.41.1)':
+  '@upstash/ratelimit@2.2.2(@upstash/redis@1.41.1)':
     dependencies:
       '@upstash/core-analytics': 0.0.10
       '@upstash/redis': 1.41.1

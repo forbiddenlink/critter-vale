@@ -21,8 +21,8 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
-    "@upstash/ratelimit": "^2.2.0",
-    "@upstash/redis": "^1.39.0",
+    "@upstash/ratelimit": "^2.2.2",
+    "@upstash/redis": "^1.41.1",
     "satori": "^0.63.2",
     "three": "^0.187.0"
   },
