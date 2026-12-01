@@ -788,7 +788,9 @@ function showTitle(notice?: string) {
       <footer class="title-footer"><p><kbd>WASD</kbd> move <span>&middot;</span> <kbd>E</kbd> interact <span>&middot;</span> Touch controls on mobile</p><small>Progress saves in this browser. No account needed.</small></footer>
     </div>`;
   document.body.appendChild(title);
-  title.querySelector<HTMLButtonElement>(".starter")?.focus(); // keyboard players land on the first partner, not the mute button
+  // Keyboard players land on the first partner, not the mute button. focusVisible:false keeps the focus ring
+  // off until they actually press Tab, so no card shows a frame on load.
+  title.querySelector<HTMLButtonElement>(".starter")?.focus({ focusVisible: false } as FocusOptions);
   mountTrailMap(title.querySelector(".starters") as HTMLElement, (id) => beginWith(id, title)); // after focus, so the pin starts at home
 }
 
