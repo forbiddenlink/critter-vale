@@ -25,6 +25,7 @@ import { sfx, startMusic, toggleMusic, installUiSounds, armMusicOnGesture } from
 import { readSave, writeSave, clearSave } from "./game/save";
 import type { SaveData } from "./game/save";
 import { quirkDef } from "./game/traits";
+import { initSentry } from "./sentry";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 installOverlayAccessibility();
@@ -862,6 +863,7 @@ function loop(now: number) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+window.setTimeout(initSentry, 1500);
 
 window.addEventListener("resize", () => {
   const w = window.innerWidth;

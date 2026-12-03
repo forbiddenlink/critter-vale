@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
+    "@sentry/browser": "^11.18.0",
     "@upstash/ratelimit": "^2.2.2",
     "@upstash/redis": "^1.41.1",
     "satori": "^0.63.2",
