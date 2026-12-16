@@ -1,0 +1,14 @@
+# Critter Vale
+
+> Critter Vale is a browser creature-collecting RPG where you raise a team, battle rival tamers, and generate new critters in the Summon Lab with AI image generation.
+
+You explore an overworld, talk to characters, enter buildings and fight turn-based battles. The game includes a Critter-Dex, a shop, a Fusion Lab and a Summon Lab, with keyboard and touch controls. Progress is saved in the browser. The site is a single-page game.
+
+## Play
+
+- [Critter Vale](https://critter-vale.vercel.app/): Play the game in the browser
+
+## Optional
+
+- [World bible](https://github.com/forbiddenlink/critter-vale/blob/main/docs/WORLD_BIBLE.md): Tone, lore and story systems
+- [GitHub repository](https://github.com/forbiddenlink/critter-vale): Source code and README
