@@ -15,6 +15,10 @@ export const beforeSend: BeforeSend = (event) => {
   }
 };
 
+// The package detects dev mode from process.env.NODE_ENV, which Vite does not define in the
+// browser, so under `vite dev` it would request /_vercel/insights/script.js and 404. Only
+// production builds load the script.
 export function initAnalytics(): void {
+  if (!import.meta.env.PROD) return;
   inject({ beforeSend });
 }
