@@ -26,6 +26,7 @@ import { readSave, writeSave, clearSave } from "./game/save";
 import type { SaveData } from "./game/save";
 import { quirkDef } from "./game/traits";
 import { initSentry } from "./sentry";
+import { initAnalytics } from "./analytics";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 installOverlayAccessibility();
@@ -864,6 +865,8 @@ function loop(now: number) {
 }
 requestAnimationFrame(loop);
 window.setTimeout(initSentry, 1500);
+// Vercel Web Analytics: page views only, no cookies. Requests go to same-origin /_vercel/insights.
+initAnalytics();
 
 window.addEventListener("resize", () => {
   const w = window.innerWidth;
