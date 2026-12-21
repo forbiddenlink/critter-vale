@@ -6,7 +6,7 @@ import { elementLabel } from "../game/dream";
 export const CARD_W = 1200;
 export const CARD_H = 630;
 export const SITE_URL = "https://critter-vale.vercel.app";
-export const TAGLINE = "Raise a team. Battle rival tamers. Summon new partners.";
+export const TAGLINE = "Befriend dreamlings. Calm the Nightmares. Summon new partners.";
 export const MAX_NAME_CHARS = 12;
 
 export interface ShareMember {
@@ -47,9 +47,9 @@ export function truncateName(name: string, max = MAX_NAME_CHARS): string {
 
 /** Plain-text summary used for the clipboard fallback and the share sheet text. */
 export function buildSummary(team: readonly ShareMember[], url = SITE_URL): string {
-  if (!team.length) return `I am just starting out in Critter Vale. Come raise a team with me: ${url}`;
+  if (!team.length) return `I am just starting out in Critter Vale. Come keep the dream with me: ${url}`;
   const list = team.map((m) => `${m.name} Lv ${m.level}`).join(", ");
-  const noun = team.length === 1 ? "critter" : "critters";
+  const noun = team.length === 1 ? "dreamling" : "dreamlings";
   return `My Critter Vale team (${team.length} ${noun}): ${list}. Build yours: ${url}`;
 }
 

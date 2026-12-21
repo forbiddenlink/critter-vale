@@ -260,6 +260,40 @@ world.onEncounter = ({ speciesId, level }) => {
 
 // trainer battles
 const beatenTrainers = new Set<string>();
+
+/** Nightmare fights are hard: show their levels against your team and let the player choose when. */
+function confirmNightmare(npc: Npc) {
+  const levels = npc.challenge!.party.map((p) => p.level);
+  const lo = Math.min(...levels);
+  const hi = Math.max(...levels);
+  const best = Math.max(...team.map((m) => m.level));
+  const ready = best >= lo;
+  const box = document.createElement("div");
+  box.className = "dialog confirm-nightmare";
+  box.innerHTML = `<div class="dialog-box" role="alertdialog" aria-labelledby="cnTitle">
+    <div class="dialog-name" id="cnTitle"></div>
+    <p>${npc.challenge!.party.length} Nightmares, Lv${lo === hi ? lo : `${lo}-${hi}`}. Your strongest dreamling is Lv${best}.</p>
+    <p class="confirm-hint">${ready ? "You look ready. Weaken each Nightmare, then calm it with a hum." : "Train in the tall grass first, or go now and hum well."}</p>
+    <div class="confirm-actions"><button type="button" data-go="1">Help now</button><button type="button" data-go="">Later</button></div>
+  </div>`;
+  box.querySelector("#cnTitle")!.textContent = `Calm ${npc.name}'s dream?`;
+  document.body.appendChild(box);
+  box.querySelector<HTMLButtonElement>("button")!.focus();
+  const close = (go: boolean) => {
+    box.remove();
+    window.removeEventListener("keydown", onKey, true);
+    if (go) startTrainer(npc);
+    else world.resume();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close(false);
+    }
+  };
+  window.addEventListener("keydown", onKey, true);
+  box.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => close(!!b.dataset.go)));
+}
 function startTrainer(npc: Npc) {
   if (!npc.challenge) return;
   const foeParty = npc.challenge.party.map((p) => makeCritter(p.id, p.level));
@@ -314,8 +348,10 @@ world.onInteract = (npc) => {
     d.innerHTML = `<div class="dialog-box"><div class="dialog-name">${npc.name}</div><p>${lines[i]}</p><div class="dialog-cont">Continue → ${how}${i < lines.length - 1 ? "" : " to close"}</div></div>`;
   };
   const afterDialog = () => {
-    if (!gated && npc.challenge && !beatenTrainers.has(npc.name)) startTrainer(npc);
-    else world.resume();
+    if (!gated && npc.challenge && !beatenTrainers.has(npc.name)) {
+      if (npc.warden || npc.champion) confirmNightmare(npc);
+      else startTrainer(npc);
+    } else world.resume();
   };
   const close = (engage = false) => {
     d.remove();

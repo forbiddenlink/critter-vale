@@ -9,7 +9,22 @@ import {
   elementMultiplier,
   checkEvolution,
 } from "../game/battle";
-import { befriendChance, elementLabel, humAccuracy, phaseBoost, skyPhase, ELEMENT_COLOR } from "../game/dream";
+import {
+  befriendChance,
+  calmSucceeds,
+  elementLabel,
+  foeIntent,
+  humAccuracy,
+  phaseBoost,
+  skyPhase,
+  steadyHeal,
+  trustAfter,
+  ELEMENT_COLOR,
+  MAX_TRUST,
+  NIGHTMARE_FLOOR,
+  STEADY_HUM,
+  STIR_FRACTION,
+} from "../game/dream";
 import { playHum } from "./humGame";
 import { spriteUrl } from "../game/customSpecies";
 import { switchOptions, reviveOptions, faintFoe, awardBattleXp } from "../game/battleFlow";
@@ -58,7 +73,10 @@ export function runBattle(
 ) {
   const isTrainer = !!opts.trainerName;
   const nightmare = !!opts.nightmare;
-  const sky = skyPhase();
+  let sky = skyPhase(); // re-read every turn: the sky keeps turning while you battle
+  let trust = 0; // earned by hums that did not land; resets when a new foe steps in
+  let drowsy = false; // a Nightmare at its floor waits to be calmed with a hum
+  let guard = 1; // Steady Hum halves the next hit
   setMusicContext("battle");
   const bag: Bag = opts.bag ?? {};
   const restrict = opts.restrict ?? {};
@@ -71,11 +89,13 @@ export function runBattle(
   const root = document.createElement("div");
   root.className = `battle sky-${elementLabel(sky.phase).toLowerCase()}${nightmare ? " is-nightmare" : ""}`;
   root.innerHTML = `
-    <div class="battle-heading"><span class="eyebrow">${nightmare ? "NIGHTMARE" : isTrainer ? "SPARRING MATCH" : "DREAM ENCOUNTER"}</span><h2>${nightmare ? `Calm ${opts.trainerName}'s dreamlings` : isTrainer ? `Spar · ${opts.trainerName}` : "A wild dreamling"}</h2><span class="sky-badge" title="${elementLabel(sky.phase)} moves hit 25% harder right now">${elementLabel(sky.phase).toUpperCase()} SKY · ${Math.ceil(sky.msLeft / 60000)} MIN</span></div>
+    <div class="battle-heading"><span class="eyebrow">${nightmare ? "NIGHTMARE" : isTrainer ? "SPARRING MATCH" : "DREAM ENCOUNTER"}</span><h2>${nightmare ? `Calm ${opts.trainerName}'s dreamlings` : isTrainer ? `Spar · ${opts.trainerName}` : "A wild dreamling"}</h2><span class="sky-badge"></span></div>
     <div class="arena">
       <div class="foe">
         <div class="nameplate"></div>
         <div class="hpbar" role="meter" aria-label="Opponent HP" aria-valuemin="0"><span id="foeHp"></span></div><div class="hp-number" id="foeHpText"></div>
+        <div class="trust" id="trust" hidden><span class="trust-label">Trust</span><span class="trust-bar"><span id="trustFill"></span></span></div>
+        <div class="intent" id="intent"></div>
         <div class="mon-wrap"><img class="mon foe-mon" id="foeMon" src="" alt=""></div>
       </div>
       <div class="ally">
@@ -89,9 +109,11 @@ export function runBattle(
       <div class="moves" role="group" aria-label="Battle moves">
         <button class="move" data-i="0"></button>
         <button class="move" data-i="1"></button>
+        <button class="move support" id="steady">${STEADY_HUM.name}<small>Heal ${Math.round(STEADY_HUM.healFrac * 100)}% · halve next hit</small></button>
       </div>
       <div class="menu" role="group" aria-label="Battle tools">
         <button id="befriend"${isTrainer ? " hidden" : ""}>Befriend</button>
+        <button id="calm"${nightmare ? "" : " hidden"} disabled title="Weaken the Nightmare first">Calm</button>
         <button id="bag">Bag</button>
         <button id="switch">Switch</button>
         <button id="run"${isTrainer ? " hidden" : ""}>Run</button>
@@ -119,9 +141,40 @@ export function runBattle(
     }
   };
 
+  /** Re-reads the sky; returns true when it turned since the last read. */
+  const updateSky = (): boolean => {
+    const next = skyPhase();
+    const turned = next.phase !== sky.phase;
+    sky = next;
+    root.classList.remove("sky-dawn", "sky-dusk", "sky-deep");
+    root.classList.add(`sky-${elementLabel(sky.phase).toLowerCase()}`);
+    const badge = el(".sky-badge");
+    badge.textContent = `${elementLabel(sky.phase).toUpperCase()} SKY · ${Math.max(1, Math.ceil(sky.msLeft / 60000))} MIN`;
+    badge.title = `${elementLabel(sky.phase)} moves hit 25% harder right now`;
+    return turned;
+  };
+
+  const drawIntent = (): void => {
+    if (drowsy) {
+      el("#intent").textContent = `${foe.species.name} is drowsy. Calm it with a hum.`;
+      return;
+    }
+    const m = foeIntent(foe, active, sky.phase);
+    const mult = elementMultiplier(m.element, active.species.element);
+    el("#intent").textContent = `Next: ${m.name} (${elementLabel(m.element)}${mult > 1 ? ", strong vs you" : mult < 1 ? ", resisted" : ""})`;
+  };
+
+  const drawTrust = (): void => {
+    const t = el("#trust");
+    t.hidden = isTrainer || trust <= 0;
+    el("#trustFill").style.width = `${Math.round((trust / MAX_TRUST) * 100)}%`;
+    t.title = `Earlier hums add ${Math.round(trust * 100)}% to your next befriend chance`;
+  };
+
   const drawMoves = (): void => {
     const moves = movesFor(active.species.id);
-    root.querySelectorAll<HTMLButtonElement>(".move").forEach((btn) => {
+    drawIntent();
+    root.querySelectorAll<HTMLButtonElement>(".move[data-i]").forEach((btn) => {
       const m = moves[Number(btn.dataset.i)];
       const multiplier = elementMultiplier(m.element, foe.species.element);
       const lit = phaseBoost(m.element, sky.phase) > 1 ? " · sky +25%" : "";
@@ -147,6 +200,7 @@ export function runBattle(
     drawMoves();
     drawHp();
   };
+  updateSky();
   renderFoe();
   renderActive();
 
@@ -159,6 +213,11 @@ export function runBattle(
     if (!b) {
       const canSwitch = party.filter((m) => m.hp > 0 && m !== active).length > 0;
       (el("#switch") as HTMLButtonElement).disabled = !canSwitch;
+      (el("#calm") as HTMLButtonElement).disabled = !drowsy;
+      if (updateSky()) {
+        log(`The sky turns to ${elementLabel(sky.phase)}. ${elementLabel(sky.phase)} moves now hit 25% harder.`);
+        drawMoves();
+      }
       // Disabling the buttons during a turn drops keyboard focus to <body>; hand it back to the first move.
       if (!root.contains(document.activeElement)) root.querySelector<HTMLButtonElement>(".move:not(:disabled)")?.focus();
     }
@@ -175,17 +234,23 @@ export function runBattle(
     void root.offsetWidth;
     root.classList.add("shake");
   };
-  const popDamage = (side: "foe" | "ally", dmg: number) => {
+  const popDamage = (side: "foe" | "ally", dmg: number, mult = 1) => {
     const n = document.createElement("div");
-    n.className = "dmg";
+    n.className = mult > 1 ? "dmg strong" : mult < 1 ? "dmg weak" : "dmg";
     n.textContent = "-" + dmg;
     el("." + side).appendChild(n);
     setTimeout(() => n.remove(), 950);
   };
-  const strike = (side: "foe" | "ally", monId: string, dmg: number, element: Move["element"]) => {
+  const strike = (side: "foe" | "ally", monId: string, dmg: number, element: Move["element"], mult = 1) => {
     flash(monId);
-    popDamage(side, dmg);
+    popDamage(side, dmg, mult);
     shake();
+    // A burst in the move's sky color; bigger when the matchup is strong.
+    const burst = document.createElement("div");
+    burst.className = `impact${mult > 1 ? " strong" : ""}`;
+    burst.style.setProperty("--c", ELEMENT_COLOR[element]);
+    el("." + side + " .mon-wrap").appendChild(burst);
+    setTimeout(() => burst.remove(), 600);
     sfx(hitSfxFor(element));
   };
   const effLabel = (mult: number) =>
@@ -236,18 +301,37 @@ export function runBattle(
     );
   };
 
+  // Level-ups and evolutions stack up as cards so a later log line never hides them.
+  const rewardCard = (title: string, detail: string, monId: string): void => {
+    let stack = root.querySelector<HTMLElement>(".reward-stack");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "reward-stack";
+      stack.setAttribute("role", "status");
+      root.appendChild(stack);
+    }
+    const card = document.createElement("div");
+    card.className = "reward-card";
+    card.innerHTML = `<img alt="" src="${spriteUrl(monId)}"><div><strong></strong><small></small></div>`;
+    card.querySelector("strong")!.textContent = title;
+    card.querySelector("small")!.textContent = detail;
+    stack.appendChild(card);
+  };
+
   const announceXp = (via: string, levels: number) => {
     if (levels > 0) {
       el("#allyLv").textContent = `Lv${active.level}`;
       flash("allyMon", "levelup");
       sfx("levelup");
       log(`${via} ${active.species.name} grew to Lv${active.level}!`);
+      rewardCard(`Lv ${active.level}`, `${active.species.name} grew brighter`, active.species.id);
       const evolvedTo = checkEvolution(active);
       if (evolvedTo) {
         renderActive();
         flash("allyMon", "levelup");
         sfx("levelup");
         log(`What? ${active.species.name} evolved!`);
+        rewardCard("Evolved!", `Now ${active.species.name}`, active.species.id);
       }
     } else {
       log(via);
@@ -305,8 +389,12 @@ export function runBattle(
     for (const { critter, levels: gained } of benchLevels) {
       if (gained > 0) {
         log(`${critter.species.name} grew to Lv${critter.level}!`);
+        rewardCard(`Lv ${critter.level}`, `${critter.species.name} grew from the bench`, critter.species.id);
         const evolvedTo = checkEvolution(critter);
-        if (evolvedTo) log(`What? ${critter.species.name} evolved!`);
+        if (evolvedTo) {
+          log(`What? ${critter.species.name} evolved!`);
+          rewardCard("Evolved!", `Now ${critter.species.name}`, critter.species.id);
+        }
       }
     }
     drawHp();
@@ -322,6 +410,10 @@ export function runBattle(
       setTimeout(() => {
         el("#foeMon").classList.remove("calmed");
         foe = next;
+        trust = 0;
+        drowsy = false;
+        el("#foeMon").classList.remove("drowsy");
+        drawTrust();
         renderFoe();
         log(nightmare ? `Another Nightmare stirs: ${foe.species.name}!` : `${opts.trainerName} sent out ${foe.species.name}!`);
         setBusy(false);
@@ -331,15 +423,33 @@ export function runBattle(
     }
   };
 
+  /** A Nightmare is never knocked out: at its floor it turns drowsy and waits for a calming hum. */
+  const holdNightmare = (): void => {
+    if (!nightmare || foe.hp > NIGHTMARE_FLOOR) return;
+    foe.hp = NIGHTMARE_FLOOR;
+    if (!drowsy) {
+      drowsy = true;
+      el("#foeMon").classList.add("drowsy");
+    }
+  };
+
   const foeTurn = () => {
-    const move = movesFor(foe.species.id)[0]; // foe uses its STAB move
-    const { dmg, recoil } = adjustDamage(foe, active, moveDamage(foe, active, move), move);
+    updateSky();
+    const move = foeIntent(foe, active, sky.phase); // the move the player was shown
+    const adjusted = adjustDamage(foe, active, moveDamage(foe, active, move), move);
+    const dmg = Math.max(1, Math.round(adjusted.dmg * guard));
+    const guarded = guard < 1;
+    guard = 1;
+    const { recoil } = adjusted;
     const mult = elementMultiplier(move.element, active.species.element);
     active.hp = Math.max(0, active.hp - dmg);
-    strike("ally", "allyMon", dmg, move.element);
+    strike("ally", "allyMon", dmg, move.element, mult);
     if (recoil > 0 && foe.hp > 0) foe.hp = Math.max(0, foe.hp - recoil); // thornskin bites back
-    endTurnHeal(foe);
+    holdNightmare();
+    if (!drowsy) endTurnHeal(foe);
     drawHp();
+    drawIntent();
+    if (guarded) log(`${active.species.name} hummed steady and took only ${dmg}.`);
     if (active.hp <= 0) {
       log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)}`);
       setTimeout(playerFaint, 650);
@@ -347,7 +457,7 @@ export function runBattle(
       log(`${foeLabel(foe)} used ${move.name}, but the thorns lulled it!`);
       setTimeout(foeFaint, 650);
     } else {
-      log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)} Your move.`);
+      if (!guarded) log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)} Your move.`);
       setBusy(false);
     }
   };
@@ -357,18 +467,68 @@ export function runBattle(
     const { dmg, recoil } = adjustDamage(active, foe, moveDamage(active, foe, move), move);
     const mult = elementMultiplier(move.element, foe.species.element);
     foe.hp = Math.max(0, foe.hp - dmg);
-    strike("foe", "foeMon", dmg, move.element);
-    log(`${active.species.name} used ${move.name}!${effLabel(mult)}`);
+    strike("foe", "foeMon", dmg, move.element, mult);
+    const wasDrowsy = drowsy;
+    holdNightmare();
+    log(
+      drowsy && !wasDrowsy
+        ? `${active.species.name} used ${move.name}!${effLabel(mult)} ${foe.species.name} grows drowsy. Calm it with a hum!`
+        : `${active.species.name} used ${move.name}!${effLabel(mult)}`
+    );
     if (recoil > 0 && active.hp > 0) active.hp = Math.max(0, active.hp - recoil); // foe's thornskin
     endTurnHeal(active);
     drawHp();
+    drawIntent();
     if (foe.hp <= 0) setTimeout(foeFaint, 550);
     else if (active.hp <= 0) setTimeout(playerFaint, 650); // died to recoil
     else setTimeout(foeTurn, 700);
   };
 
-  root.querySelectorAll<HTMLButtonElement>(".move").forEach((btn) => {
+  root.querySelectorAll<HTMLButtonElement>(".move[data-i]").forEach((btn) => {
     btn.addEventListener("click", () => useMove(movesFor(active.species.id)[Number(btn.dataset.i)]));
+  });
+
+  // Steady Hum: a support move every dreamling knows. Heals a little and softens the next hit.
+  el("#steady").addEventListener("click", () => {
+    setBusy(true);
+    const heal = steadyHeal(active);
+    active.hp += heal;
+    guard = STEADY_HUM.guard;
+    flash("allyMon", "levelup");
+    sfx("levelup");
+    drawHp();
+    log(heal > 0 ? `${active.species.name} hums steady and recovers ${heal} HP.` : `${active.species.name} hums steady and braces.`);
+    setTimeout(foeTurn, 700);
+  });
+
+  // Calm (Nightmares only): once a Nightmare is drowsy, a clean hum settles it for good.
+  el("#calm").addEventListener("click", async () => {
+    if (!drowsy) return;
+    setBusy(true);
+    const grades = await playHum(root, {
+      speciesId: foe.species.id,
+      level: foe.level,
+      sprite: spriteUrl(foe.species.id),
+      name: foe.species.name,
+      color: foe.species.color,
+      widen: 1.25,
+      mode: "calm",
+    });
+    const acc = humAccuracy(grades);
+    if (calmSucceeds(acc)) {
+      drowsy = false;
+      foe.hp = 0;
+      el("#foeMon").classList.remove("drowsy");
+      drawHp();
+      foeFaint();
+    } else {
+      drowsy = false;
+      el("#foeMon").classList.remove("drowsy");
+      foe.hp = Math.min(foe.maxHp, NIGHTMARE_FLOOR + Math.round(foe.maxHp * STIR_FRACTION));
+      drawHp();
+      log(`The hum wavers. ${foe.species.name} stirs back up!`);
+      setTimeout(foeTurn, 650);
+    }
   });
 
   el("#switch").addEventListener("click", () => {
@@ -398,7 +558,7 @@ export function runBattle(
       widen: star ? 1.5 : 1,
     });
     const acc = humAccuracy(grades);
-    const chance = befriendChance(foe, chime.power, acc);
+    const chance = befriendChance(foe, chime.power, acc, trust);
     const pct = Math.round(chance * 100);
     const perfect = grades.filter((g) => g === "perfect").length;
     const tune = `${perfect}/${grades.length} perfect`;
@@ -411,7 +571,9 @@ export function runBattle(
         setTimeout(() => finish("caught", foe), 700);
       }, 400);
     } else {
-      log(`${foe.species.name} isn't ready to trust you yet (${tune}, ${pct}% chance).`);
+      trust = trustAfter(trust, acc);
+      drawTrust();
+      log(`${foe.species.name} isn't ready yet (${tune}, ${pct}% chance), but it trusts you more.`);
       setTimeout(foeTurn, 650);
     }
   };
@@ -551,7 +713,7 @@ export function runBattle(
       chimes
         .map((id) => {
           const it = ITEMS[id];
-          const best = Math.round(befriendChance(foe, it.power, 1) * 100);
+          const best = Math.round(befriendChance(foe, it.power, 1, trust) * 100);
           return `<button data-id="${id}" style="--c:${foe.species.color}">
               <span class="bag-emoji">${it.emoji}</span>
               <span>${it.name} <small>x${bag[id]}</small> <small>up to ${best}%</small></span>

@@ -181,8 +181,8 @@ export interface Building {
 
 // Names/kinds for the three town houses. Door sits at (x, z + 2.75); see buildTown().
 const BUILDINGS: Building[] = [
-  { name: "Tamer's Home", kind: "home", x: -10, z: 0, color: 0xe8695f, doorX: -10, doorZ: 2.75 },
-  { name: "Critter Lab", kind: "lab", x: 10, z: -14, color: 0x5b8fd8, doorX: 10, doorZ: -11.25 },
+  { name: "Keeper's Cottage", kind: "home", x: -10, z: 0, color: 0xe8695f, doorX: -10, doorZ: 2.75 },
+  { name: "Lantern Lab", kind: "lab", x: 10, z: -14, color: 0x5b8fd8, doorX: 10, doorZ: -11.25 },
   { name: "Trading Post", kind: "post", x: -6, z: 12, color: 0xe0b45b, doorX: -6, doorZ: 14.75 },
 ];
 

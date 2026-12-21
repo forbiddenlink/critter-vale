@@ -1,8 +1,8 @@
 // Dreamkeepers rules: the dream names for the stable type ids, the sky clock, and the hum
 // (befriend) math. Pure and unit-tested; the battle UI and overworld read from here.
 // Spec: docs/DREAMKEEPERS.md.
-import type { Critter } from "./battle";
-import { catchChance } from "./battle";
+import type { Critter, Move } from "./battle";
+import { catchChance, elementMultiplier, movesFor } from "./battle";
 import type { Element } from "./critters";
 
 export type DreamType = Exclude<Element, "Normal">;
@@ -50,8 +50,8 @@ export function phaseBoost(moveType: Element, phase: DreamType): number {
 // --- befriending (the hum) -------------------------------------------------------------
 
 export type TapGrade = "perfect" | "good" | "miss";
-const PERFECT_MS = 90;
-const GOOD_MS = 180;
+const PERFECT_MS = 110;
+const GOOD_MS = 220;
 const MIN_GAP_MS = 380;
 
 /** Small deterministic hash so each species keeps the same song. */
@@ -99,7 +99,52 @@ export function humAccuracy(grades: TapGrade[]): number {
   return score / grades.length;
 }
 
-/** Chance the dreamling joins you: base (rises as it tires) x chime x (0.5 + accuracy), max 1. */
-export function befriendChance(target: Critter, chimePower: number, accuracy: number): number {
-  return Math.min(1, Math.max(0, catchChance(target) * chimePower * (0.5 + accuracy)));
+/**
+ * Chance the dreamling joins you: base (rises as it tires) x chime x (0.5 + accuracy),
+ * x1.25 for a flawless hum, plus the trust earned by earlier hums this encounter. Max 1.
+ */
+export function befriendChance(target: Critter, chimePower: number, accuracy: number, trust = 0): number {
+  const flawless = accuracy >= 1 ? 1.25 : 1;
+  const p = catchChance(target) * chimePower * (0.5 + accuracy) * flawless + trust;
+  return Math.min(1, Math.max(0, p));
+}
+
+/** Trust never carries a hum past this on its own: the last hum still has to land. */
+export const MAX_TRUST = 0.45;
+
+/** A hum that did not win the dreamling over still earns trust for the next try. */
+export function trustAfter(trust: number, accuracy: number): number {
+  return Math.min(MAX_TRUST, trust + 0.08 + 0.22 * accuracy);
+}
+
+// --- Nightmares ------------------------------------------------------------------------
+
+/** A Nightmare cannot be knocked out: at this HP it is drowsy and must be calmed with a hum. */
+export const NIGHTMARE_FLOOR = 1;
+/** A calming hum needs at least this accuracy. */
+export const CALM_ACCURACY = 0.5;
+/** A failed calm lets the Nightmare stir back up by this share of its max HP. */
+export const STIR_FRACTION = 0.25;
+
+export function calmSucceeds(accuracy: number): boolean {
+  return accuracy >= CALM_ACCURACY;
+}
+
+// --- support move and enemy intent -----------------------------------------------------
+
+/** Every dreamling knows Steady Hum: heal a fifth of max HP and soften the next hit by half. */
+export const STEADY_HUM = { name: "Steady Hum", healFrac: 0.2, guard: 0.5 } as const;
+
+export function steadyHeal(c: Critter): number {
+  return Math.min(c.maxHp - c.hp, Math.max(1, Math.round(c.maxHp * STEADY_HUM.healFrac)));
+}
+
+/**
+ * The move a foe will use next, shown to the player before they choose. It picks the move
+ * that hits hardest against the current target under the current sky.
+ */
+export function foeIntent(foe: Critter, target: Critter, phase: DreamType): Move {
+  const [a, b] = movesFor(foe.species.id);
+  const score = (m: Move): number => m.power * elementMultiplier(m.element, target.species.element) * phaseBoost(m.element, phase);
+  return score(b) > score(a) ? b : a;
 }

@@ -16,6 +16,30 @@ export interface HumOptions {
   color: string;
   /** 1.5 for a Star Chime: wider timing windows. */
   widen: number;
+  /** "calm" settles a drowsy Nightmare; the default befriends a wild dreamling. */
+  mode?: "befriend" | "calm";
+}
+
+const TUTORIAL_KEY = "cv-hum-tutorial-seen";
+const TUTORIAL_DELAY_MS = 2600; // the first hum waits long enough to read how it works
+
+/** True until the player has finished one hum. Storage can be blocked, so fall back to "seen once per load". */
+let seenThisLoad = false;
+function needsTutorial(): boolean {
+  if (seenThisLoad) return false;
+  try {
+    return localStorage.getItem(TUTORIAL_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+function markTutorialSeen(): void {
+  seenThisLoad = true;
+  try {
+    localStorage.setItem(TUTORIAL_KEY, "1");
+  } catch {
+    /* private mode: the in-memory flag covers this load */
+  }
 }
 
 /** Runs the hum in an overlay and resolves with one grade per note. */
@@ -30,8 +54,11 @@ export function playHum(host: HTMLElement, opts: HumOptions): Promise<TapGrade[]
   layer.style.setProperty("--c", opts.color);
   layer.setAttribute("role", "dialog");
   layer.setAttribute("aria-label", `Hum with ${opts.name}`);
+  const tutorial = needsTutorial();
+  const calm = opts.mode === "calm";
   layer.innerHTML = `
-    <div class="hum-title"><span class="eyebrow">BEFRIEND</span><strong></strong></div>
+    <div class="hum-title"><span class="eyebrow">${calm ? "CALM THE NIGHTMARE" : "BEFRIEND"}</span><strong></strong></div>
+    ${tutorial ? `<p class="hum-tip">Each ring shrinks onto the dreamling. Tap <b>Hum</b> (or press Space) the moment it lands. Early or late by a little still counts.</p>` : ""}
     <div class="hum-stage">
       <div class="hum-rings" aria-hidden="true"></div>
       <img class="hum-mon" alt="">
@@ -40,7 +67,7 @@ export function playHum(host: HTMLElement, opts: HumOptions): Promise<TapGrade[]
     <div class="hum-track" aria-hidden="true">${beats.map(() => "<i></i>").join("")}</div>
     <button class="hum-tap" type="button">Hum <small>Space · tap</small></button>`;
   // Names can be player-chosen (summoned dreamlings), so they go in as text, never markup.
-  layer.querySelector(".hum-title strong")!.textContent = `Hum with ${opts.name}`;
+  layer.querySelector(".hum-title strong")!.textContent = calm ? `Hum ${opts.name} back to sleep` : `Hum with ${opts.name}`;
   layer.querySelector<HTMLImageElement>(".hum-mon")!.src = opts.sprite;
   host.appendChild(layer);
   const ringsEl = layer.querySelector<HTMLElement>(".hum-rings")!;
@@ -56,7 +83,7 @@ export function playHum(host: HTMLElement, opts: HumOptions): Promise<TapGrade[]
   });
 
   return new Promise((resolve) => {
-    const t0 = performance.now() + START_DELAY_MS + LEAD_MS;
+    const t0 = performance.now() + (tutorial ? TUTORIAL_DELAY_MS : START_DELAY_MS) + LEAD_MS;
     const sounded = beats.map(() => false);
     let raf = 0;
     let done = false;
@@ -73,6 +100,7 @@ export function playHum(host: HTMLElement, opts: HumOptions): Promise<TapGrade[]
     const finish = (): void => {
       if (done) return;
       done = true;
+      markTutorialSeen();
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey, true);
       setTimeout(() => {
