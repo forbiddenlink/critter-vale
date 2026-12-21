@@ -37,20 +37,43 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
+// Summoned critters are rendered through innerHTML, so a save edited by hand must not carry markup.
+// These shapes match what customId / the Summon Lab name filter / ELEMENT_PALETTE produce.
+const CUSTOM_ID = /^custom-[a-z0-9-]{1,40}$/;
+// \p{Cs}: fused names made before code-point slicing can hold a lone surrogate. Harmless text.
+const SAFE_NAME = /^[\p{L}\p{N}\p{Cs} '-]{1,40}$/u;
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** https image (Spiral output) or a same-origin path; nothing that can break out of an attribute. */
+function safeImageUrl(v: unknown): boolean {
+  if (typeof v !== "string" || /["'<>\s]/.test(v)) return false;
+  if (v.startsWith("/") && !v.startsWith("//")) return true;
+  try {
+    return new URL(v).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function validCustom(c: unknown): boolean {
   if (!isObj(c)) return false;
-  const move = (m: unknown) => isObj(m) && typeof m.name === "string" && isNum(m.power) && ELEMENTS.includes(m.element as string);
+  const move = (m: unknown) =>
+    isObj(m) && typeof m.name === "string" && SAFE_NAME.test(m.name) && isNum(m.power) && ELEMENTS.includes(m.element as string);
   return (
     typeof c.id === "string" &&
+    CUSTOM_ID.test(c.id) &&
     typeof c.name === "string" &&
+    SAFE_NAME.test(c.name) &&
     ELEMENTS.includes(c.element as string) &&
     isNum(c.baseHp) &&
     isNum(c.baseAtk) &&
     isNum(c.baseDef) &&
     isNum(c.catchRate) &&
     typeof c.color === "string" &&
+    HEX_COLOR.test(c.color) &&
     typeof c.accent === "string" &&
-    typeof c.imageUrl === "string" &&
+    HEX_COLOR.test(c.accent) &&
+    safeImageUrl(c.imageUrl) &&
     Array.isArray(c.moves) &&
     c.moves.length === 2 &&
     c.moves.every(move)
@@ -76,7 +99,6 @@ export function validateSave(raw: unknown): SaveData | null {
     if (!isNum(m.level) || !Number.isInteger(m.level) || m.level < 1 || m.level > 100) return null;
     if (!isNum(m.xp) || m.xp < 0) return null;
     if (m.hp !== undefined && !isNum(m.hp)) return null;
-    if (m.quirk !== undefined && !(typeof m.quirk === "string" && Object.hasOwn(QUIRKS, m.quirk))) return null;
   }
 
   if (!isStrArr(caught)) return null;
@@ -87,11 +109,21 @@ export function validateSave(raw: unknown): SaveData | null {
   if (sprigs !== undefined && !(isNum(sprigs) && sprigs >= 0)) return null;
   if (champion !== undefined && typeof champion !== "boolean") return null;
   if (crests !== undefined && !(Array.isArray(crests) && crests.every((c) => ELEMENTS.includes(c as string)))) return null;
+  let cleanBag: Record<string, number> | undefined;
   if (bag !== undefined) {
     if (!isObj(bag)) return null;
-    for (const [k, v] of Object.entries(bag)) if (!Object.hasOwn(ITEMS, k) || !isNum(v) || v < 0) return null;
+    cleanBag = {};
+    for (const [k, v] of Object.entries(bag)) {
+      if (!Object.hasOwn(ITEMS, k)) continue; // an item this build does not know (a newer save): drop it, keep the save
+      if (!isNum(v) || v < 0) return null;
+      cleanBag[k] = v;
+    }
   }
-  return raw as unknown as SaveData;
+  // Same for quirks: an unknown one is dropped rather than losing the whole save over it.
+  const cleanTeam = (team as Record<string, unknown>[]).map((m) =>
+    m.quirk === undefined || (typeof m.quirk === "string" && Object.hasOwn(QUIRKS, m.quirk)) ? m : { ...m, quirk: undefined }
+  );
+  return { ...(raw as unknown as SaveData), team: cleanTeam as unknown as SavedCritter[], ...(cleanBag ? { bag: cleanBag as Bag } : {}) };
 }
 
 /**
@@ -139,11 +171,31 @@ export function loadSave(): SaveData | null {
   return r.status === "ok" ? r.data : null;
 }
 
-export function writeSave(data: SaveData) {
+/** Returns false when storage is full or disabled, so the caller can tell the player once. */
+export function writeSave(data: SaveData): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
+    return true;
   } catch {
-    /* storage full / disabled: ignore */
+    return false;
+  }
+}
+
+export const SAVE_KEY = KEY;
+const BACKUP_KEY = `${KEY}.bak`;
+
+/**
+ * Keep the raw text of a save the game cannot use before it gets overwritten by a fresh start,
+ * so progress is recoverable (e.g. after a fix ships). Never replaces an existing backup.
+ */
+export function backupUnreadableSave(): boolean {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw || localStorage.getItem(BACKUP_KEY) !== null) return false;
+    localStorage.setItem(BACKUP_KEY, raw);
+    return true;
+  } catch {
+    return false;
   }
 }
 

@@ -115,10 +115,11 @@ export function rollCustom(id: string, name: string, element: Element, imageUrl:
 /** Blend two critters' names: front half of one + back half of the other. */
 function fuseName(a: string, b: string): string {
   const clean = (s: string) => s.replace(/[^\p{L}]/gu, "");
-  const A = clean(a);
-  const B = clean(b);
-  const blended = A.slice(0, Math.ceil(A.length / 2)) + B.slice(Math.floor(B.length / 2));
-  return (blended || "Hybrid").slice(0, 16);
+  // Code points, not UTF-16 units: slicing a non-BMP letter in half leaves a lone surrogate.
+  const A = Array.from(clean(a));
+  const B = Array.from(clean(b));
+  const blended = [...A.slice(0, Math.ceil(A.length / 2)), ...B.slice(Math.floor(B.length / 2))];
+  return (blended.length ? blended : Array.from("Hybrid")).slice(0, 16).join("");
 }
 
 /** Fuse two critters into a hybrid species (Wellspring Fusion). Parent A's element dominates;

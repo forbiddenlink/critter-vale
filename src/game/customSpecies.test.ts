@@ -69,6 +69,14 @@ describe("fuseSpecies", () => {
     const avgHp = (a.species.baseHp + b.species.baseHp) / 2;
     expect(hybrid.baseHp).toBeGreaterThanOrEqual(Math.floor(avgHp));
   });
+
+  it("never splits a letter outside the BMP into a lone surrogate", () => {
+    const base = makeCritter("emberpup", 10);
+    const a = { ...base, species: { ...base.species, name: "a\u{20BB7}" } };
+    const b = { ...base, species: { ...base.species, name: "Zo\u{20BB7}" } };
+    const hybrid = fuseSpecies(a, b, "https://example.com/fx.png");
+    expect(hybrid.name).not.toMatch(/\p{Cs}/u);
+  });
 });
 
 describe("registerCustom", () => {
