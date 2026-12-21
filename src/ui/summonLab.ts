@@ -4,7 +4,7 @@ import type { Element } from "../game/critters";
 import { ELEMENT_COLOR, elementLabel } from "../game/dream";
 import { customId, rollCustom } from "../game/customSpecies";
 import type { CustomSpecies } from "../game/customSpecies";
-import { generateCritter, type Wallet } from "./summonApi";
+import { failureMessage, generateCritter, type Wallet } from "./summonApi";
 
 const ELEMENTS: Element[] = ["Ember", "Aqua", "Leaf"];
 const STATUS_LINES = [
@@ -34,14 +34,18 @@ export function openSummonLab(
     root.remove();
     window.removeEventListener("keydown", onKey);
   };
+  // Once Motes are spent (generating, or a preview on screen) Escape does nothing: a stray key
+  // must not throw away a paid summon. The preview's own buttons decide what happens to it.
+  let paid = false;
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape" && !paid) close();
   };
 
   // No storage box exists, so a summon with a full party would be paid for and then lost.
   const blocked = () => partyFull() || wallet.balance() < cost;
 
   const renderForm = () => {
+    paid = false;
     root.innerHTML = `
       <div class="summon-panel">
         <div class="summon-head"><h2>Summon Lab</h2><span class="shop-sprigs">✨ ${wallet.balance()}</span><button class="summon-close" aria-label="Close">✕</button></div>
@@ -118,9 +122,10 @@ export function openSummonLab(
     root.innerHTML = `
       <div class="summon-panel">
         <div class="summon-head"><h2>Summon failed</h2><button class="summon-close" aria-label="Close">✕</button></div>
-        <p class="summon-sub">${msg}</p>
+        <p class="summon-sub"></p>
         <div class="summon-actions"><button class="summon-go" data-act="retry">Try again</button></div>
       </div>`;
+    root.querySelector(".summon-sub")!.textContent = msg;
     root.querySelector(".summon-close")!.addEventListener("click", close);
     root.querySelector('[data-act="retry"]')!.addEventListener("click", renderForm);
   };
@@ -166,6 +171,7 @@ export function openSummonLab(
       renderForm();
       return;
     }
+    paid = true;
     cancelled = false;
     const stopStatus = renderLoading();
     try {
@@ -179,8 +185,9 @@ export function openSummonLab(
       stopStatus();
       // Closing mid-summon keeps the charge: the paid generation still ran.
       if (!cancelled) {
+        paid = false; // refunded: Escape may close the error view
         wallet.refund(cost);
-        renderError((err as Error).message === "timed out" ? "That took too long. Your Motes were returned." : "The summoning fizzled. Your Motes were returned.");
+        renderError(failureMessage(err, "The summoning fizzled."));
       }
     }
   }

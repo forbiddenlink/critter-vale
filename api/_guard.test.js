@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGuard, createRedisGuard, GuardUnavailableError, redisEnv, selectGuard, sameOrigin } from "./_guard.js";
+import {
+  createGuard,
+  createRedisGuard,
+  DAILY_IP_QUOTA,
+  GuardUnavailableError,
+  POLLS_PER_MINUTE,
+  redisEnv,
+  selectGuard,
+  sameOrigin,
+} from "./_guard.js";
 
 describe("createGuard", () => {
   it("throttles an IP after the per-minute limit and frees it a minute later", () => {
@@ -27,13 +36,40 @@ describe("createGuard", () => {
     const g = createGuard();
     expect(g.claimGenRun("run-1")).toBe(true);
     expect(g.claimGenRun("run-1")).toBe(false);
+    g.releaseGenRun("run-1");
+    expect(g.claimGenRun("run-1")).toBe(true);
+  });
+
+  it("limits paid runs per IP until the next UTC day", () => {
+    let t = Date.UTC(2026, 9, 15, 23);
+    const g = createGuard({ now: () => t });
+    for (let i = 0; i < DAILY_IP_QUOTA; i++) expect(g.takeIpQuota("a")).toBe(true);
+    expect(g.takeIpQuota("a")).toBe(false);
+    expect(g.takeIpQuota("b")).toBe(true);
+    t = Date.UTC(2026, 9, 16);
+    expect(g.takeIpQuota("a")).toBe(true);
+  });
+
+  it("throttles polls separately from paid requests", () => {
+    const g = createGuard({ perMinute: 1, now: () => 0 });
+    for (let i = 0; i < POLLS_PER_MINUTE; i++) expect(g.pollThrottled("a")).toBe(false);
+    expect(g.pollThrottled("a")).toBe(true);
+    expect(g.throttled("a")).toBe(false);
+  });
+
+  it("remembers the runs it was told about", () => {
+    const g = createGuard();
+    g.recordRun("run-1", "gen");
+    expect(g.runKind("run-1")).toBe("gen");
+    // Memory is per instance, so an unknown id may be a paid run started on another instance.
+    expect(g.runKind("run-2")).toBe("gen");
   });
 });
 
 describe("sameOrigin", () => {
-  it("accepts a matching origin and a missing one", () => {
+  it("accepts a matching origin only", () => {
     expect(sameOrigin({ origin: "https://critter.vercel.app", host: "critter.vercel.app" })).toBe(true);
-    expect(sameOrigin({ host: "critter.vercel.app" })).toBe(true);
+    expect(sameOrigin({ host: "critter.vercel.app" })).toBe(false);
   });
   it("rejects another site and garbage", () => {
     expect(sameOrigin({ origin: "https://evil.example", host: "critter.vercel.app" })).toBe(false);
@@ -58,6 +94,8 @@ function fakeRedis() {
       if (opts?.ex) ttl.set(k, opts.ex);
       return "OK";
     },
+    get: async (k) => data.get(k) ?? null,
+    del: async (k) => void data.delete(k),
   };
 }
 
@@ -87,7 +125,7 @@ describe("createRedisGuard", () => {
     expect(await g.takeBudget()).toBe(true);
     expect(await g.takeBudget()).toBe(true);
     expect(await g.takeBudget()).toBe(false);
-    expect([...redis.ttl.entries()]).toEqual([["cv:budget:2026-10-15", 86400]]);
+    expect([...redis.ttl.entries()]).toEqual([["dev:cv:budget:2026-10-15", 86400]]);
   });
 
   it("uses a new counter on the next UTC day", async () => {
@@ -104,7 +142,38 @@ describe("createRedisGuard", () => {
     const g = createRedisGuard({ redis, limiter: limiterFor(() => true) });
     expect(await g.claimGenRun("run-1")).toBe(true);
     expect(await g.claimGenRun("run-1")).toBe(false);
-    expect(redis.ttl.get("cv:genrun:run-1")).toBe(86400);
+    expect(redis.ttl.get("dev:cv:genrun:run-1")).toBe(86400);
+  });
+
+  it("releases a claim", async () => {
+    const g = createRedisGuard({ redis: fakeRedis(), limiter: limiterFor(() => true) });
+    await g.claimGenRun("run-1");
+    await g.releaseGenRun("run-1");
+    expect(await g.claimGenRun("run-1")).toBe(true);
+  });
+
+  it("limits paid runs per IP with a counter that expires at the end of the UTC day", async () => {
+    const redis = fakeRedis();
+    const g = createRedisGuard({ redis, limiter: limiterFor(() => true), now: () => Date.UTC(2026, 9, 15, 23) });
+    for (let i = 0; i < DAILY_IP_QUOTA; i++) expect(await g.takeIpQuota("a")).toBe(true);
+    expect(await g.takeIpQuota("a")).toBe(false);
+    expect([...redis.ttl.entries()]).toEqual([["dev:cv:ipquota:2026-10-15:a", 3600]]);
+  });
+
+  it("keeps each deploy environment's keys apart", async () => {
+    const redis = fakeRedis();
+    const make = (envName) =>
+      createRedisGuard({ redis, envName, limiter: limiterFor(() => true), dailyCap: 1, now: () => 0 });
+    const prod = make("production");
+    const preview = make("preview");
+    expect(await prod.takeBudget()).toBe(true);
+    expect(await preview.takeBudget()).toBe(true);
+    await prod.claimGenRun("run-1");
+    expect(await preview.claimGenRun("run-1")).toBe(true);
+    await prod.recordRun("run-2", "gen");
+    expect(await prod.runKind("run-2")).toBe("gen");
+    expect(await preview.runKind("run-2")).toBeNull();
+    expect([...redis.data.keys()].every((k) => /^(production|preview):cv:/.test(k))).toBe(true);
   });
 
   it("treats a ratelimit reason:timeout as a failure, not an allow", async () => {
@@ -158,6 +227,21 @@ describe("selectGuard", () => {
   it("uses Redis when Upstash or KV credentials are set", async () => {
     expect((await selectGuard({ UPSTASH_REDIS_REST_URL: "u", UPSTASH_REDIS_REST_TOKEN: "t" }, { loadDeps })).kind).toBe("redis");
     expect((await selectGuard({ KV_REST_API_URL: "u", KV_REST_API_TOKEN: "t" }, { loadDeps })).kind).toBe("redis");
+  });
+
+  it("prefixes both rate limiters with the environment", async () => {
+    const prefixes = [];
+    class Recording extends FakeRatelimit {
+      constructor(opts) {
+        super(opts);
+        prefixes.push(opts.prefix);
+      }
+    }
+    await selectGuard(
+      { KV_REST_API_URL: "u", KV_REST_API_TOKEN: "t" },
+      { envName: "preview", loadDeps: async () => ({ Redis: FakeRedis, Ratelimit: Recording }) }
+    );
+    expect(prefixes).toEqual(["preview:cv:rl", "preview:cv:rlpoll"]);
   });
 
   it("fails closed on partial config (URL only or token only), loading nothing", async () => {

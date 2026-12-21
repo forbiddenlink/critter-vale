@@ -4,7 +4,7 @@ function call(handler, { method = "POST", body, query = {}, headers = {} }) {
   const res = { code: 0, json: null };
   res.status = (c) => ((res.code = c), res);
   res.json = (j) => ((res.body = j), res);
-  return handler({ method, body, query, headers: { host: "game.test", ...headers } }, res).then(() => res);
+  return handler({ method, body, query, headers: { host: "game.test", origin: "https://game.test", ...headers } }, res).then(() => res);
 }
 
 describe("api/summon handler", () => {
@@ -35,12 +35,25 @@ describe("api/summon handler", () => {
     });
     handler = (await import("./summon.js")).default;
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const gen = (headers) => call(handler, { body: { op: "gen", description: "a fox", element: "Ember" }, headers });
+  const bg = (runId, headers) => call(handler, { body: { op: "bg", runId }, headers });
+  const poll = (runId, headers) => call(handler, { method: "GET", query: { runId }, headers });
+  const UNKNOWN = "11111111-1111-4111-8111-111111111111";
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
 
   it("ignores a client-supplied image URL and removes the background of our own image", async () => {
-    const r = await call(handler, {
-      body: { op: "bg", runId: "11111111-1111-4111-8111-111111111111", imageUrl: "https://attacker.example/x.png" },
-    });
+    const { runId } = (await gen()).body;
+    started.length = 0;
+    headersSeen.length = 0;
+    const r = await call(handler, { body: { op: "bg", runId, imageUrl: "https://attacker.example/x.png" } });
     expect(r.code).toBe(200);
     expect(started).toEqual([
       {
@@ -65,8 +78,7 @@ describe("api/summon handler", () => {
   });
 
   it("maps polled runs to pending / done / failed", async () => {
-    const id = "11111111-1111-4111-8111-111111111111";
-    const q = { runId: id };
+    const q = { runId: (await gen()).body.runId };
     expect((await call(handler, { method: "GET", query: q })).body).toEqual({
       status: "done",
       result: ["https://g.spiral.test/img.png"],
@@ -88,7 +100,7 @@ describe("api/summon handler", () => {
   });
 
   it("removes a background only once per generated image", async () => {
-    const body = { op: "bg", runId: "11111111-1111-4111-8111-111111111111" };
+    const body = { op: "bg", runId: (await gen()).body.runId };
     expect((await call(handler, { body })).code).toBe(200);
     expect((await call(handler, { body })).code).toBe(409);
   });
@@ -100,6 +112,78 @@ describe("api/summon handler", () => {
     });
     expect(r.code).toBe(403);
     expect(started).toEqual([]);
+  });
+
+  it("requires an Origin on POST but not on GET", async () => {
+    expect((await gen({ origin: undefined })).code).toBe(403);
+    expect(started).toEqual([]);
+    const { runId } = (await gen()).body;
+    expect((await poll(runId, { origin: undefined })).code).toBe(200);
+  });
+
+  it("never cleans up a bg run (memory guard: unknown ids may come from another instance)", async () => {
+    const bgRun = (await bg((await gen()).body.runId)).body.runId;
+    expect((await poll(bgRun)).code).toBe(200);
+    expect((await bg(bgRun)).code).toBe(400);
+  });
+
+  it("throttles polling per IP at 60 a minute", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 9, 15));
+    const { runId } = (await gen()).body;
+    for (let i = 0; i < 60; i++) expect((await poll(runId)).code).toBe(200);
+    expect((await poll(runId)).code).toBe(429);
+    expect((await poll(runId, { "x-forwarded-for": "10.0.0.9" })).code).toBe(200);
+  });
+
+  it("stops one IP at its daily quota without spending the shared budget", async () => {
+    process.env.SUMMON_DAILY_CAP = "9";
+    let t = Date.UTC(2026, 9, 15);
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    for (let i = 0; i < 8; i++, t += 61_000) expect((await gen()).code).toBe(200);
+    expect((await gen()).code).toBe(429);
+    expect((await gen()).code).toBe(429);
+    expect((await gen({ "x-forwarded-for": "10.0.0.9" })).code).toBe(200);
+    expect(started).toHaveLength(9);
+  });
+
+  it("does not burn the bg claim when the budget refuses", async () => {
+    process.env.SUMMON_DAILY_CAP = "1";
+    const { runId } = (await gen()).body;
+    expect((await bg(runId)).code).toBe(503);
+    expect((await bg(runId)).code).toBe(503); // not 409: the claim was released
+    expect(started).toHaveLength(1);
+  });
+
+  it("logs refusals and failures without the prompt, key or IP", async () => {
+    process.env.SUMMON_DAILY_CAP = "1";
+    const headers = { "x-forwarded-for": "203.0.113.77" };
+    await gen(headers);
+    await gen(headers);
+    expect(JSON.parse(console.warn.mock.calls[0][0])).toEqual({ op: "gen", status: 503, reason: "daily_budget" });
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 500 }));
+    expect((await poll("00000000-0000-4000-8000-000000000001", headers)).code).toBe(502);
+    expect(JSON.parse(console.error.mock.calls[0][0])).toEqual({
+      op: "poll",
+      status: 502,
+      reason: "getRun 500",
+      errorName: "Error",
+    });
+    await call(handler, { body: "a fox {", headers });
+    const lines = [...console.warn.mock.calls, ...console.error.mock.calls].flat().join("\n");
+    expect(lines).not.toMatch(/a fox|test-key|203\.0\.113/);
+  });
+
+  it("puts a timeout signal on every Spiral call", async () => {
+    const inner = globalThis.fetch;
+    const signals = [];
+    vi.stubGlobal("fetch", (url, init) => (signals.push(init.signal), inner(url, init)));
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { runId } = (await gen()).body;
+    await poll(runId);
+    await bg(runId);
+    expect(signals).toHaveLength(4);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+    expect(timeout.mock.calls.every(([ms]) => ms === 15000)).toBe(true);
   });
 
   it("stops at the daily budget", async () => {

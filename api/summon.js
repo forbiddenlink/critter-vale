@@ -5,7 +5,7 @@
 //
 // Requests (same origin):
 //   POST { op:"gen", description, element }  -> { runId }        (starts image gen)
-//   GET  ?runId=<id>                         -> { status, result }  (poll a run)
+//   GET  ?runId=<id>                         -> { status, result }  (poll a run this endpoint started)
 //   POST { op:"bg", runId }                  -> { runId }        (bg removal on that gen's image)
 //
 // status is "pending" | "done" | "failed"; result is the Spiral output URL array.
@@ -25,22 +25,57 @@ const STYLE =
   "expressive friendly eyes, painterly HD-2D video game sprite, vibrant saturated colors, soft rim light, " +
   "clean flat solid light-gray studio background, no text, no words, no border, no shadow on ground";
 
-// Paid runs are guarded by a per-IP throttle, a daily budget and a same-origin check, and
-// background removal only ever runs on an image this endpoint generated. See ./_guard.js.
+// Paid runs are guarded by a per-IP throttle and daily quota, a daily budget and a same-origin
+// check. Polling and background removal only work on runs this endpoint started. See ./_guard.js.
 // With Upstash credentials in env the limits are shared across instances; otherwise per instance.
 let guardPromise;
 const getGuard = () =>
   (guardPromise ??= selectGuard(process.env, {
     perMinute: 6,
+    envName: process.env.VERCEL_ENV || "dev",
     dailyCap: Number(process.env.SUMMON_DAILY_CAP) || 50,
   }));
+
+const SPIRAL_TIMEOUT_MS = 15_000;
+const RESTING_TODAY = "The Wellspring is resting for today. Try again tomorrow.";
+const IP_QUOTA_SPENT = "You have used all of today's summons. Try again tomorrow.";
+
+/** One structured line per refusal or failure. Never pass the key, prompt text or an IP. */
+function log(level, { op, status, reason, errorName }) {
+  console[level](JSON.stringify({ op, status, reason, errorName }));
+}
+
+/** Logs and sends a refusal. */
+function refuse(res, op, status, reason, error) {
+  log("warn", { op, status, reason });
+  res.status(status).json({ error });
+}
+
+/** Takes this IP's quota and then the shared budget; sends the refusal and returns false if either is spent. */
+async function reservePaidRun(guard, ip, op, res) {
+  // Quota first, so an IP that is over its quota cannot drain the shared budget.
+  if (!(await guard.takeIpQuota(ip))) {
+    refuse(res, op, 429, "ip_quota", IP_QUOTA_SPENT);
+    return false;
+  }
+  if (!(await guard.takeBudget())) {
+    refuse(res, op, 503, "daily_budget", RESTING_TODAY);
+    return false;
+  }
+  return true;
+}
+
+const clientIp = (req) => (req.headers["x-forwarded-for"] || "").toString().split(",")[0].trim() || "anon";
 
 function spiralHeaders(key, extra = {}) {
   return { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
 }
 
 async function getRun(key, runId) {
-  const r = await fetch(`${BASE}/v1/runs/${encodeURIComponent(runId)}?wait_seconds=0`, { headers: spiralHeaders(key) });
+  const r = await fetch(`${BASE}/v1/runs/${encodeURIComponent(runId)}?wait_seconds=0`, {
+    headers: spiralHeaders(key),
+    signal: AbortSignal.timeout(SPIRAL_TIMEOUT_MS),
+  });
   if (!r.ok) throw new Error(`getRun ${r.status}`);
   return r.json();
 }
@@ -55,6 +90,7 @@ async function startRun(key, { provider, model }, input) {
     method: "POST",
     headers: spiralHeaders(key, { "Idempotency-Key": crypto.randomUUID() }),
     body: JSON.stringify({ provider, model, input }),
+    signal: AbortSignal.timeout(SPIRAL_TIMEOUT_MS),
   });
   if (res.status !== 200 && res.status !== 202) throw new Error(`run start ${res.status}`);
   const { id } = await res.json();
@@ -69,12 +105,23 @@ export default async function handler(req, res) {
     return;
   }
 
+  let op; // for the log line; only ever one of our own labels
   try {
     if (req.method === "GET") {
+      op = "poll";
       const runId = req.query.runId;
       // Strict allowlist: runIds are UUIDs. Reject anything else so a crafted
       // value can't path-traverse to other authenticated Spiral endpoints via our key.
       if (typeof runId !== "string" || !RUN_ID.test(runId)) {
+        res.status(400).json({ error: "bad runId" });
+        return;
+      }
+      const guard = await getGuard();
+      if (await guard.pollThrottled(clientIp(req))) {
+        refuse(res, op, 429, "poll_throttle", "Slow down a moment, then try summoning again.");
+        return;
+      }
+      if (!(await guard.runKind(runId))) {
         res.status(400).json({ error: "bad runId" });
         return;
       }
@@ -92,14 +139,15 @@ export default async function handler(req, res) {
 
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+      op = body.op === "gen" || body.op === "bg" ? body.op : "unknown";
       if (!sameOrigin(req.headers)) {
         res.status(403).json({ error: "forbidden" });
         return;
       }
       const guard = await getGuard();
-      const ip = (req.headers["x-forwarded-for"] || "").toString().split(",")[0].trim() || "anon";
+      const ip = clientIp(req);
       if (await guard.throttled(ip)) {
-        res.status(429).json({ error: "Slow down a moment, then try summoning again." });
+        refuse(res, op, 429, "throttle", "Slow down a moment, then try summoning again.");
         return;
       }
 
@@ -114,10 +162,7 @@ export default async function handler(req, res) {
           res.status(400).json({ error: "Pick an element: Ember, Aqua, or Leaf." });
           return;
         }
-        if (!(await guard.takeBudget())) {
-          res.status(503).json({ error: "The Wellspring is resting for today. Try again tomorrow." });
-          return;
-        }
+        if (!(await reservePaidRun(guard, ip, op, res))) return;
         const flavor = element === "Ember" ? "fiery" : element === "Aqua" ? "aquatic" : "leafy plant";
         const prompt = `a ${flavor} creature: ${description}. ${STYLE}`;
         const runId = await startRun(key, GEN, {
@@ -126,6 +171,7 @@ export default async function handler(req, res) {
           output_format: "png",
           num_images: 1,
         });
+        await guard.recordRun(runId, "gen");
         res.status(200).json({ runId });
         return;
       }
@@ -134,7 +180,7 @@ export default async function handler(req, res) {
         // Take the image from our own finished gen run instead of a client-supplied URL, so
         // this cannot be used as a free background remover for arbitrary images.
         const genRunId = body.runId;
-        if (typeof genRunId !== "string" || !RUN_ID.test(genRunId)) {
+        if (typeof genRunId !== "string" || !RUN_ID.test(genRunId) || (await guard.runKind(genRunId)) !== "gen") {
           res.status(400).json({ error: "bad runId" });
           return;
         }
@@ -148,11 +194,13 @@ export default async function handler(req, res) {
           res.status(409).json({ error: "That image was already cleaned up." });
           return;
         }
-        if (!(await guard.takeBudget())) {
-          res.status(503).json({ error: "The Wellspring is resting for today. Try again tomorrow." });
+        // A refusal must not burn the one-time claim.
+        if (!(await reservePaidRun(guard, ip, op, res))) {
+          await guard.releaseGenRun(genRunId);
           return;
         }
         const runId = await startRun(key, BG, { image: imageUrl });
+        await guard.recordRun(runId, "bg");
         res.status(200).json({ runId });
         return;
       }
@@ -163,7 +211,16 @@ export default async function handler(req, res) {
 
     res.status(405).json({ error: "method not allowed" });
   } catch (err) {
-    if (err instanceof GuardUnavailableError) {
+    const unavailable = err instanceof GuardUnavailableError;
+    // Only our own upstream messages are logged: others (e.g. JSON parse errors) can quote the request.
+    const known = /^(getRun|run start) \d+$|^no run id$/.test(err?.message);
+    log("error", {
+      op,
+      status: unavailable ? 503 : 502,
+      reason: unavailable ? "guard_unavailable" : known ? err.message : "exception",
+      errorName: err?.name,
+    });
+    if (unavailable) {
       guardPromise = undefined; // retry setup on the next request
       res.status(503).json({ error: "The Wellspring is resting. Try again in a moment." });
       return;
