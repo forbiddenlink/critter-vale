@@ -7,7 +7,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import "./style.css";
 import { installOverlayAccessibility } from "./ui/accessibility";
 import { spriteUrl } from "./game/customSpecies";
-import { Overworld, BLOOM_LAYER } from "./world/overworld";
+import { Overworld, BLOOM_LAYER, WAYPOINTS } from "./world/overworld";
+import { linesFor, nextShrine } from "./game/shrines";
 import type { Npc } from "./world/overworld";
 import { makeCritter, xpToNext } from "./game/battle";
 import type { Critter } from "./game/battle";
@@ -314,6 +315,7 @@ function startTrainer(npc: Npc) {
         sprigs += reward;
         if (npc.warden) {
           crests.add(npc.warden.crest);
+          world.setCalmedShrines(crests, true);
           showToast(`🏅 You earned the ${elementLabel(npc.warden.crest)} Crest! +${reward} Motes`);
         } else if (npc.champion) {
           isChampion = true;
@@ -342,7 +344,7 @@ world.onInteract = (npc) => {
   const gated = !!npc.champion && crests.size < 3;
   const lines = gated
     ? ["The path to the Wellspring is sealed by a dream too deep to enter.", "Return when you carry all three Crests: Dawn, Dusk, and Deep."]
-    : npc.lines;
+    : linesFor(npc, beatenTrainers.has(npc.name));
   const render = () => {
     const how = matchMedia("(pointer: coarse)").matches ? "tap" : "E / space / click";
     d.innerHTML = `<div class="dialog-box"><div class="dialog-name">${npc.name}</div><p>${lines[i]}</p><div class="dialog-cont">Continue → ${how}${i < lines.length - 1 ? "" : " to close"}</div></div>`;
@@ -758,6 +760,7 @@ function resumeFromSave(s: SaveData) {
   (s.crests ?? []).forEach((c) => crests.add(c));
   isChampion = s.champion ?? false;
   (s.beaten ?? []).forEach((n) => beatenTrainers.add(n));
+  world.setCalmedShrines(crests);
   syncDex();
   world.setPos(s.pos.x, s.pos.z);
   world.resume();
@@ -854,6 +857,7 @@ function resetInMemoryState() {
   caughtIds.clear();
   customOwned.length = 0;
   crests.clear();
+  world.setCalmedShrines(crests);
   beatenTrainers.clear();
   for (const k of Object.keys(bag)) delete bag[k as ItemId];
   sprigs = 0;
@@ -894,6 +898,44 @@ prompt.hidden = true;
 prompt.addEventListener("click", () => world.interact());
 document.body.appendChild(prompt);
 
+// Waypoint: points to the nearest troubled shrine, then to Sol once all three Crests are held.
+const waypoint = document.createElement("div");
+waypoint.className = "waypoint";
+waypoint.hidden = true;
+waypoint.setAttribute("aria-hidden", "true");
+waypoint.innerHTML = `<span class="waypoint-arrow"></span><span class="waypoint-label"></span>`;
+document.body.appendChild(waypoint);
+const waypointLabel = waypoint.querySelector<HTMLElement>(".waypoint-label")!;
+
+function updateWaypoint(overlayOpen: boolean) {
+  const pos = world.getPos();
+  const left = WAYPOINTS.filter((w) => (w.id === "Sol" ? crests.size === 3 && !isChampion : !crests.has(w.id)));
+  const target = team.length && caughtIds.size >= 2 && !overlayOpen ? nextShrine(pos, left) : null;
+  if (!target || Math.hypot(target.x - pos.x, target.z - pos.z) < 7) {
+    waypoint.hidden = true;
+    return;
+  }
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  // UI bands to keep clear of: anything sitting in the top or bottom third of the screen.
+  const insets = { top: 0, bottom: 0 };
+  for (const el of document.querySelectorAll<HTMLElement>(".hud, .mute, .touch-controls button")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    if (r.bottom < h * 0.35) insets.top = Math.max(insets.top, r.bottom);
+    else if (r.top > h * 0.65) insets.bottom = Math.max(insets.bottom, h - r.top);
+  }
+  const m = world.waypointAt(target.x, target.z, w, h, insets);
+  waypoint.hidden = false;
+  waypoint.classList.toggle("is-edge", !m.onScreen);
+  waypoint.classList.toggle("is-right", m.x > w / 2);
+  waypoint.style.transform = `translate(${m.x}px, ${m.y}px)`;
+  waypoint.style.setProperty("--angle", `${m.angle}rad`);
+  waypoint.style.setProperty("--wp", target.id === "Sol" ? "#ffd23a" : ELEMENT_COLOR[target.id]);
+  const label = target.id === "Sol" ? "Wellspring" : `${elementLabel(target.id)} Shrine`;
+  if (waypointLabel.textContent !== label) waypointLabel.textContent = label;
+}
+
 let last = performance.now();
 function loop(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -908,6 +950,8 @@ function loop(now: number) {
     prompt.classList.remove("show");
     prompt.hidden = true;
   }
+  const overlayOpen = world.inputBlocked();
+  updateWaypoint(overlayOpen);
   if (!document.hidden && !document.querySelector(".title, .battle, .faint, .victory")) renderScene();
   requestAnimationFrame(loop);
 }

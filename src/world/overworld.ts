@@ -8,7 +8,8 @@ import { InputState } from "../input";
 import { WILD_POOL } from "../game/critters";
 import { wildLevel } from "../game/battleFlow";
 import type { Element } from "../game/critters";
-import { skyPhase } from "../game/dream";
+import { skyPhase, type DreamType } from "../game/dream";
+import { NIGHTMARE_COLOR, edgeMarker, shrineLook, type EdgeMarker, type Insets } from "../game/shrines";
 import { skyLook } from "./skyLook";
 
 /** Scene layer that the selective-bloom pass treats as "glowing" (lanterns / emissive heroes). */
@@ -30,6 +31,7 @@ export interface Npc {
   // A Warden guards a route with an enforced trial; beating them earns a Crest.
   warden?: { crest: Element; trial: string; restrict: { noSwitch?: boolean; noItems?: boolean } };
   champion?: boolean; // the final battle; only fightable once all Crests are held
+  after?: string[]; // said instead of `lines` once the challenge is won
 }
 
 const HEALER = { x: -10, z: 5, r: 2.6 };
@@ -81,6 +83,10 @@ const NPCS: Npc[] = [
       ],
       winLine: "Nice humming! You'll make a real Dreamkeeper.",
     },
+    after: [
+      "Good spar. Your dreamlings hum in time with you now.",
+      "The Keepers' shrines glow violet when Nightmares hold them. Follow the light at the edge of your view.",
+    ],
   },
   {
     name: "Keeper Pyra",
@@ -102,6 +108,10 @@ const NPCS: Npc[] = [
       ],
       winLine: "The morning's back in them. Take the Dawn Crest.",
     },
+    after: [
+      "Look at the shrine. That's what dawn is meant to look like.",
+      "Dawn shines brightest against Dusk. Bring a Dawn dreamling when you face Fern.",
+    ],
   },
   {
     name: "Keeper Marlow",
@@ -123,6 +133,10 @@ const NPCS: Npc[] = [
       ],
       winLine: "They're sleeping easy again. The Deep Crest is yours.",
     },
+    after: [
+      "The water's clear to the bottom again. Thank you, Dreamkeeper.",
+      "The Deep swallows the Dawn. Pyra's Nightmares won't like a Deep dreamling.",
+    ],
   },
   {
     name: "Keeper Fern",
@@ -144,6 +158,10 @@ const NPCS: Npc[] = [
       ],
       winLine: "The dusk is gentle again. The Dusk Crest is yours.",
     },
+    after: [
+      "The dusk is soft again. I'd forgotten it could be.",
+      "Dusk lulls the Deep. Marlow's tide answers to a Dusk dreamling.",
+    ],
   },
   {
     name: "Sol, the Waking Dreamer",
@@ -166,6 +184,10 @@ const NPCS: Npc[] = [
       ],
       winLine: "The Wellspring settles. You are the Dreamkeeper of Critter Vale!",
     },
+    after: [
+      "I'm awake. The Wellspring dreams gently because of you.",
+      "Keep wandering, Dreamkeeper. New dreamlings drift in with every sky.",
+    ],
   },
 ];
 
@@ -227,6 +249,23 @@ const GRASS_TILES: Array<[number, number, number, number]> = [
   [8, 18, 8, 18],
 ];
 
+/** A Keeper's shrine: a beacon orb, a coloured light and, while troubled, a swirl of Nightmare motes. */
+interface ShrineFx {
+  crest: DreamType;
+  orb: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  light: THREE.PointLight;
+  motes: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  calmedAt: number | null; // world time of the calm; -Infinity when loaded already calmed
+}
+
+/** Where the waypoint can point: each Keeper (by crest) and Sol at the Wellspring. */
+export const WAYPOINTS: Array<{ id: Element | "Sol"; x: number; z: number }> = NPCS.filter((n) => n.warden || n.champion).map((n) => ({
+  id: n.warden ? n.warden.crest : "Sol",
+  x: n.x,
+  z: n.z,
+}));
+
 export class Overworld {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -241,6 +280,7 @@ export class Overworld {
   private hemi = new THREE.HemisphereLight(0xbfe3ff, 0x5a7d4a, 0.9);
   private sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
   private stars: THREE.Points | null = null;
+  private shrines: ShrineFx[] = [];
   /** The player's dream-lantern: a warm light that matters most at Dusk and in the Deep. */
   private lanternLight = new THREE.PointLight(0xffc874, 0, 14, 1.6);
   /** Emissive materials (windows, lanterns, braziers) with their base glow, for the night boost. */
@@ -285,6 +325,7 @@ export class Overworld {
     this.player.position.set(0, 0.95, 0);
     this.scene.add(this.player);
     this.buildNpcs();
+    this.buildShrines();
     this.buildHealer();
     void this.buildProps();
 
@@ -375,6 +416,76 @@ export class Overworld {
       this.scene.add(s);
       this.npcSprites.push(s);
     }
+  }
+
+  private buildShrines() {
+    for (const npc of NPCS) {
+      if (!npc.warden) continue;
+      const crest = npc.warden.crest as DreamType;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), new THREE.MeshBasicMaterial({ color: NIGHTMARE_COLOR }));
+      orb.position.set(npc.x, 3.1, npc.z);
+      orb.layers.enable(BLOOM_LAYER);
+      const light = new THREE.PointLight(NIGHTMARE_COLOR, 1.6, 10, 1.4);
+      light.position.set(npc.x, 2.4, npc.z);
+      // Nightmare motes: a loose column around the Keeper that drifts while the shrine is troubled.
+      const n = 56;
+      const pos = new Float32Array(n * 3);
+      let seed = npc.x * 31 + npc.z * 17 + 101;
+      const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < n; i++) {
+        const a = rand() * Math.PI * 2;
+        const r = 1.1 + rand() * 1.7;
+        pos.set([Math.cos(a) * r, 0.3 + rand() * 3.2, Math.sin(a) * r], i * 3);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const motes = new THREE.Points(
+        geo,
+        new THREE.PointsMaterial({ color: 0xa36bff, size: 0.42, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      motes.position.set(npc.x, 0, npc.z);
+      motes.layers.enable(BLOOM_LAYER);
+      // A glowing ring on the ground marks the shrine: violet while troubled, the sky colour once calmed.
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 2.3, 48),
+        new THREE.MeshBasicMaterial({ color: NIGHTMARE_COLOR, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(npc.x, 0.06, npc.z);
+      ring.layers.enable(BLOOM_LAYER);
+      this.scene.add(orb, light, motes, ring);
+      this.shrines.push({ crest, orb, light, motes, ring, calmedAt: null });
+    }
+  }
+
+  /** Marks shrines calmed. With `animate`, newly calmed shrines fade from violet to their sky colour. */
+  setCalmedShrines(crests: Iterable<Element>, animate = false) {
+    const held = new Set(crests);
+    for (const fx of this.shrines) {
+      if (!held.has(fx.crest)) fx.calmedAt = null;
+      else if (fx.calmedAt === null) fx.calmedAt = animate ? this.elapsed : Number.NEGATIVE_INFINITY;
+    }
+  }
+
+  private updateShrines(dt: number) {
+    for (const fx of this.shrines) {
+      const look = shrineLook(fx.crest, fx.calmedAt === null ? null : this.elapsed - fx.calmedAt, this.reducedMotion ? 0 : this.elapsed);
+      fx.orb.material.color.setHex(look.color);
+      fx.light.color.setHex(look.color);
+      fx.light.intensity = look.intensity;
+      fx.motes.material.opacity = look.haze;
+      fx.ring.material.color.setHex(look.color);
+      fx.ring.material.opacity = 0.35 + 0.25 * (look.intensity / 2.4);
+      fx.motes.visible = look.haze > 0.01;
+      if (fx.motes.visible && !this.reducedMotion) fx.motes.rotation.y += dt * 0.35;
+      if (!this.reducedMotion) fx.orb.position.y = 3.1 + Math.sin(this.elapsed * 1.4 + fx.light.position.x) * 0.12;
+    }
+  }
+
+  /** Screen placement for a waypoint at world (x, z), in a w x h pixel viewport. */
+  waypointAt(x: number, z: number, w: number, h: number, insets?: Insets): EdgeMarker {
+    const v = new THREE.Vector3(x, 2.4, z).project(this.camera);
+    return edgeMarker(v.x, v.y, v.z > 1, w, h, 36, insets);
   }
 
   private buildHealer() {
@@ -682,6 +793,7 @@ export class Overworld {
     if (this.stars) this.stars.position.copy(this.camera.position);
     this.skyTimer += dt;
     if (this.skyTimer > 0.5) { this.skyTimer = 0; this.applySky(); }
+    this.updateShrines(dt);
 
     if (!this.active || this.inputBlocked()) { this.input.clear(); return; }
     const { x: dx, z: dz } = this.input.axis();
