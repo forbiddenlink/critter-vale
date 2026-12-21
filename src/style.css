@@ -1605,3 +1605,42 @@ body:has(.battle, .title, .faint, .victory) > .hud { visibility: hidden; }
 /* Dawn is a light sky: switch the arena's light readouts to dark ink so they stay legible. */
 .battle.sky-dawn .hp-number, .battle.sky-dawn .intent { color: var(--forest); text-shadow: 0 1px 0 #fff8; }
 .reward-card.leaving { opacity: 0; transform: translateY(-6px); transition: opacity 0.4s ease, transform 0.4s ease; }
+
+/* shrine waypoint: a pin over the target, or an arrow on the screen edge pointing to it */
+.waypoint {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 12;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -14px 0 0 -14px;
+  color: var(--paper-light, #fff7e8);
+  font: 700 12px/1 'Nunito', system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px #0009;
+  white-space: nowrap;
+}
+.waypoint-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--wp) 0 30%, color-mix(in srgb, var(--wp) 35%, transparent) 31% 100%);
+  box-shadow: 0 0 14px var(--wp);
+  animation: waypointPulse 1.6s ease-in-out infinite;
+}
+.waypoint.is-edge .waypoint-arrow {
+  border-radius: 0;
+  background: var(--wp);
+  clip-path: polygon(100% 50%, 10% 8%, 30% 50%, 10% 92%);
+  transform: rotate(var(--angle));
+  animation: none;
+  filter: drop-shadow(0 0 6px var(--wp));
+}
+.waypoint-label { padding: 3px 8px; border-radius: 999px; background: #1f1718b3; }
+.waypoint.is-edge .waypoint-arrow { width: 34px; height: 34px; }
+.waypoint.is-edge.is-right { flex-direction: row-reverse; translate: calc(-100% + 34px) 0; }
+@keyframes waypointPulse { 50% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .waypoint-arrow { animation: none; } }
