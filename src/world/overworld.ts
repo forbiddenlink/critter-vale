@@ -1,5 +1,6 @@
 // 3D overworld "Sprout Hollow": sky, soft shadows, waving grass, water, HD-2D billboards.
 import * as THREE from "three";
+import { placeProps, facing, type Placement, type PropKind } from "./props";
 import { Sky } from "three/addons/objects/Sky.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { makePlayerSprite, makeNpcSprite } from "./sprites";
@@ -174,6 +175,39 @@ const BUILDINGS: Building[] = [
 ];
 
 const WORLD = 40;
+
+const KIND_MODEL: Record<Building["kind"], PropKind> = { home: "home", lab: "lab", post: "trading-post" };
+
+/** Warden gate stands just behind its Warden, turned to face the town centre. */
+function gateBehind(kind: PropKind, name: string): Placement {
+  const n = NPCS.find((npc) => npc.name === name);
+  if (!n) throw new Error(`no NPC ${name}`);
+  const d = Math.hypot(n.x, n.z);
+  const x = n.x + (n.x / d) * 2.6;
+  const z = n.z + (n.z / d) * 2.6;
+  return { kind, x, z, rot: facing(x, z, 0, 0) };
+}
+
+const POND = { x: 16, z: -2 };
+
+const PROPS: Placement[] = [
+  ...BUILDINGS.map((b) => ({ kind: KIND_MODEL[b.kind], x: b.x, z: b.z })),
+  { kind: "shrine", x: HEALER.x, z: HEALER.z },
+  { kind: "pond-rim", x: POND.x, z: POND.z },
+  gateBehind("gate-ember", "Warden Pyra"),
+  gateBehind("gate-aqua", "Warden Marlow"),
+  gateBehind("gate-leaf", "Warden Fern"),
+  { kind: "arch", x: 0, z: -19.5 },
+  ...[[3, 7], [-3, -7], [3, -21], [-3, 21], [-19, -3], [6.5, -3], [27, -3]].map(
+    ([x, z]): Placement => ({ kind: "lantern", x, z }),
+  ),
+  ...[11, 13, 15].map((z): Placement => ({ kind: "fence", x: -2.7, z, rot: Math.PI / 2 })),
+  ...[-11, -13].map((z): Placement => ({ kind: "fence", x: 2.7, z, rot: Math.PI / 2 })),
+  ...[-1, 1].map((z): Placement => ({ kind: "fence", x: -13.8, z, rot: Math.PI / 2 })),
+  { kind: "signpost", x: 2.9, z: -2.9, rot: facing(2.9, -2.9, 0, 0) },
+  { kind: "bench", x: 7.2, z: 1, rot: facing(7.2, 1, POND.x, POND.z) },
+  { kind: "well", x: -4, z: -10 },
+];
 const GRASS_TILES: Array<[number, number, number, number]> = [
   [-14, -6, -14, -6],
   [6, 16, -16, -8],
@@ -191,6 +225,8 @@ export class Overworld {
   private stepCooldown = 0;
   private elapsed = 0;
   private windMats: THREE.Material[] = [];
+  /** Procedural stand-ins shown until (or if never) the matching GLB loads. */
+  private fallbacks = new Map<PropKind, THREE.Object3D[]>();
   onEncounter: ((e: Encounter) => void) | null = null;
   /** Strongest party level; wired by main so wild levels scale with the team. */
   partyTopLevel: () => number = () => 6;
@@ -227,6 +263,7 @@ export class Overworld {
     this.scene.add(this.player);
     this.buildNpcs();
     this.buildHealer();
+    void this.buildProps();
 
     window.addEventListener("keydown", (e) => {
       if (this.inputBlocked() || (e.target instanceof HTMLElement && e.target.matches('input, textarea, select'))) return;
@@ -242,6 +279,21 @@ export class Overworld {
       this.pointerNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       this.pointer.set(this.pointerNdc.x, this.pointerNdc.y);
     });
+  }
+
+  private addFallback(kind: PropKind, obj: THREE.Object3D) {
+    const list = this.fallbacks.get(kind) ?? [];
+    list.push(obj);
+    this.fallbacks.set(kind, list);
+    this.scene.add(obj);
+  }
+
+  private async buildProps() {
+    const { placed } = await placeProps(this.scene, PROPS, BLOOM_LAYER);
+    for (const kind of placed) {
+      for (const obj of this.fallbacks.get(kind) ?? []) this.scene.remove(obj);
+      this.fallbacks.delete(kind);
+    }
   }
 
   private buildNpcs() {
@@ -267,7 +319,8 @@ export class Overworld {
     pad.position.set(HEALER.x, 0.1, HEALER.z);
     pad.receiveShadow = true;
     pad.layers.enable(BLOOM_LAYER);
-    this.scene.add(pad);
+    const healer = new THREE.Group();
+    healer.add(pad);
     const crossMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0xffffff,
@@ -276,11 +329,12 @@ export class Overworld {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.5), crossMat);
     bar.position.set(HEALER.x, 0.22, HEALER.z);
     bar.layers.enable(BLOOM_LAYER);
-    this.scene.add(bar);
+    healer.add(bar);
     const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 1.6), crossMat);
     bar2.position.set(HEALER.x, 0.22, HEALER.z);
     bar2.layers.enable(BLOOM_LAYER);
-    this.scene.add(bar2);
+    healer.add(bar2);
+    this.addFallback("shrine", healer);
   }
 
   private buildSky() {
@@ -447,7 +501,7 @@ export class Overworld {
     );
     rim.rotation.x = -Math.PI / 2;
     rim.position.set(16, 0.06, -2);
-    this.scene.add(rim);
+    this.addFallback("pond-rim", rim);
   }
 
   private buildTown() {
@@ -456,7 +510,9 @@ export class Overworld {
       emissive: 0xffcf5a,
       emissiveIntensity: 1.4,
     });
-    for (const { x, z, color } of BUILDINGS) {
+    for (const { x, z, color, kind } of BUILDINGS) {
+      const house = new THREE.Group();
+      this.addFallback(KIND_MODEL[kind], house);
       const body = new THREE.Mesh(
         new RoundedBoxGeometry(5.4, 4.2, 5.4, 4, 0.35),
         new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
@@ -464,7 +520,7 @@ export class Overworld {
       body.position.set(x, 2.1, z);
       body.castShadow = true;
       body.receiveShadow = true;
-      this.scene.add(body);
+      house.add(body);
 
       const roof = new THREE.Mesh(
         new THREE.ConeGeometry(4.5, 2.6, 4),
@@ -473,20 +529,20 @@ export class Overworld {
       roof.position.set(x, 5.5, z);
       roof.rotation.y = Math.PI / 4;
       roof.castShadow = true;
-      this.scene.add(roof);
+      house.add(roof);
 
       const door = new THREE.Mesh(
         new THREE.BoxGeometry(1.3, 2.2, 0.2),
         new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 1 })
       );
       door.position.set(x, 1.1, z + 2.75);
-      this.scene.add(door);
+      house.add(door);
 
       for (const dx of [-1.4, 1.4]) {
         const win = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.2), winMat);
         win.position.set(x + dx, 2.6, z + 2.75);
         win.layers.enable(BLOOM_LAYER);
-        this.scene.add(win);
+        house.add(win);
       }
     }
 
