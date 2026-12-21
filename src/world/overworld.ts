@@ -10,7 +10,8 @@ import { wildLevel } from "../game/battleFlow";
 import type { Element } from "../game/critters";
 import { skyPhase, type DreamType } from "../game/dream";
 import { NIGHTMARE_COLOR, edgeMarker, shrineLook, type EdgeMarker, type Insets } from "../game/shrines";
-import { skyLook } from "./skyLook";
+import { skyLook, type SkyLook } from "./skyLook";
+import { meadowTexture, pathTexture, grassBedTexture, blobShadowTexture, seeded, Motes } from "./dreamLook";
 
 /** Scene layer that the selective-bloom pass treats as "glowing" (lanterns / emissive heroes). */
 export const BLOOM_LAYER = 1;
@@ -281,6 +282,11 @@ export class Overworld {
   private sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
   private stars: THREE.Points | null = null;
   private shrines: ShrineFx[] = [];
+  /** The current sky look, read each frame by the screen passes in main. */
+  look!: SkyLook; // set by applySky, which the constructor calls
+  private motes = new Motes();
+  private playerShadow: THREE.Mesh | null = null;
+  private readonly shadowTex = blobShadowTexture();
   /** The player's dream-lantern: a warm light that matters most at Dusk and in the Deep. */
   private lanternLight = new THREE.PointLight(0xffc874, 0, 14, 1.6);
   /** Emissive materials (windows, lanterns, braziers) with their base glow, for the night boost. */
@@ -320,12 +326,16 @@ export class Overworld {
     this.buildGrassPatches();
     this.buildWater();
     this.buildTown();
-    this.scene.fog = new THREE.Fog(0xcfe8ff, 55, 120);
+    // close fog so the far town melts into the phase colour (docs/VISUAL_SPEC.md)
+    this.scene.fog = new THREE.Fog(0xcfe8ff, 28, 95);
     this.scene.add(this.lanternLight);
+    this.motes.points.layers.enable(BLOOM_LAYER);
+    this.scene.add(this.motes.points);
     this.applySky();
 
     this.player.position.set(0, 0.95, 0);
     this.scene.add(this.player);
+    this.playerShadow = this.addBlobShadow(0, 0, 1.5);
     this.buildNpcs();
     this.buildShrines();
     this.buildHealer();
@@ -345,6 +355,19 @@ export class Overworld {
       this.pointerNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       this.pointer.set(this.pointerNdc.x, this.pointerNdc.y);
     });
+  }
+
+  /** Soft contact shadow on the ground under a billboard. */
+  private addBlobShadow(x: number, z: number, size: number): THREE.Mesh {
+    const blob = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size * 0.55),
+      new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, fog: false }),
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(x, 0.06, z);
+    blob.renderOrder = 1; // after the ground, path and grass beds
+    this.scene.add(blob);
+    return blob;
   }
 
   private addFallback(kind: PropKind, obj: THREE.Object3D) {
@@ -382,6 +405,8 @@ export class Overworld {
   private applySky() {
     const { phase, progress } = skyPhase();
     const look = skyLook(phase, progress);
+    this.look = look;
+    this.motes.setColor(look.mote);
     const sunDir = new THREE.Vector3().setFromSphericalCoords(
       1,
       THREE.MathUtils.degToRad(90 - look.sunElevation),
@@ -415,8 +440,10 @@ export class Overworld {
     for (const npc of NPCS) {
       const s = makeNpcSprite(npc.sprite, npc.shirt);
       s.position.set(npc.x, 1.15, npc.z);
+      s.userData.breath = (npc.x * 1.7 + npc.z * 0.9) % (Math.PI * 2); // out of step with each other
       this.scene.add(s);
       this.npcSprites.push(s);
+      this.addBlobShadow(npc.x, npc.z, 1.4);
     }
   }
 
@@ -576,19 +603,26 @@ export class Overworld {
   }
 
   private buildGround() {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x74bd55, roughness: 1 });
+    // painted meadow, tiling about every 14 units (docs/VISUAL_SPEC.md)
+    const meadow = meadowTexture();
+    meadow.repeat.set((WORLD * 2) / 14, (WORLD * 2) / 14);
+    const mat = new THREE.MeshStandardMaterial({ map: meadow, roughness: 1 });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, WORLD * 2), mat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    const pathMat = new THREE.MeshStandardMaterial({ color: 0xcaa96e, roughness: 1 });
-    for (const g of [
-      new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, 4.5), pathMat),
-      new THREE.Mesh(new THREE.PlaneGeometry(4.5, WORLD * 2), pathMat),
-    ]) {
-      g.rotation.x = -Math.PI / 2;
-      g.position.y = 0.02;
+    // Dirt paths. The walkable strip is 4.5 wide; the plane is wider so the ragged edge can
+    // feather into the grass. Both paths share one texture laid along the plane's length.
+    const PATH_W = 7;
+    const dirt = pathTexture(4.5 / PATH_W);
+    dirt.repeat.set((WORLD * 2) / PATH_W, 1);
+    const pathMat = new THREE.MeshStandardMaterial({ map: dirt, roughness: 1, transparent: true, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(WORLD * 2, PATH_W).rotateX(-Math.PI / 2);
+    for (const [turn, y] of [[0, 0.02], [Math.PI / 2, 0.025]]) {
+      const g = new THREE.Mesh(geo, pathMat);
+      g.rotation.y = turn;
+      g.position.y = y;
       g.receiveShadow = true;
       this.scene.add(g);
     }
@@ -596,9 +630,20 @@ export class Overworld {
 
   /** Instanced blades with a vertex-shader wind sway; one draw call per patch group. */
   private buildGrassPatches() {
-    const tileMat = new THREE.MeshStandardMaterial({ color: 0x2f7d33, roughness: 1 });
+    // soft-edged beds and blades that run dark at the root to bright at the tip
+    const tileMat = new THREE.MeshStandardMaterial({ map: grassBedTexture(), roughness: 1, transparent: true, depthWrite: false });
     const bladeGeo = new THREE.PlaneGeometry(0.16, 1.0, 1, 2);
     bladeGeo.translate(0, 0.5, 0);
+    const root = new THREE.Color(0x1f5a26);
+    const tip = new THREE.Color(0x9ad65e);
+    const bladeY = bladeGeo.getAttribute("position");
+    const shade = new Float32Array(bladeY.count * 3);
+    for (let v = 0; v < bladeY.count; v++) {
+      const c = root.clone().lerp(tip, bladeY.getY(v));
+      shade.set([c.r, c.g, c.b], v * 3);
+    }
+    bladeGeo.setAttribute("color", new THREE.BufferAttribute(shade, 3));
+    const rand = seeded(71);
 
     let total = 0;
     const dims = GRASS_TILES.map(([x0, x1, z0, z1]) => {
@@ -609,13 +654,13 @@ export class Overworld {
       t.position.set((x0 + x1) / 2, 0.03, (z0 + z1) / 2);
       t.receiveShadow = true;
       this.scene.add(t);
-      const n = Math.floor(w * d * 1.1);
+      const n = Math.floor(w * d * 1.8);
       total += n;
       return { x0, w, z0, d, n };
     });
 
     const bladeMat = new THREE.MeshStandardMaterial({
-      color: 0x3f9c3f,
+      vertexColors: true,
       roughness: 1,
       side: THREE.DoubleSide,
     });
@@ -640,36 +685,55 @@ export class Overworld {
     const q = new THREE.Quaternion();
     const scl = new THREE.Vector3();
     const pos = new THREE.Vector3();
+    const tint = new THREE.Color();
     let i = 0;
     for (const { x0, w, z0, d, n } of dims) {
       for (let k = 0; k < n; k++) {
-        pos.set(x0 + Math.random() * w, 0, z0 + Math.random() * d);
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI);
-        const s = 0.7 + Math.random() * 0.7;
+        // stay inside the bed's feathered rim
+        pos.set(x0 + (0.06 + rand() * 0.88) * w, 0, z0 + (0.06 + rand() * 0.88) * d);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI);
+        const s = 0.7 + rand() * 0.7;
         scl.set(s, s, s);
         m.compose(pos, q, scl);
-        inst.setMatrixAt(i++, m);
+        inst.setMatrixAt(i, m);
+        tint.setHSL(0.27 + rand() * 0.08, 0.55 + rand() * 0.2, 0.75 + rand() * 0.25);
+        inst.setColorAt(i++, tint);
       }
     }
     inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     this.scene.add(inst);
 
-    // scattered flowers for color pop (bloom bait)
-    const petal = new THREE.SphereGeometry(0.18, 8, 8);
-    const flowerColors = [0xff5d8f, 0xffd23f, 0xff8c42, 0xa66bff, 0xffffff];
+    // Flowers in small clusters, off the paths and out of the pond: small, flattened, low glow.
+    const petal = new THREE.SphereGeometry(0.11, 8, 6);
+    const flowerColors = [0xff7aa8, 0xffd96a, 0xffa36b, 0xc29bff, 0xfff6e8];
+    const fpos = new THREE.Vector3();
+    const flat = new THREE.Vector3(1, 0.55, 1);
+    const still = new THREE.Quaternion();
+    const clear = (x: number, z: number) =>
+      Math.abs(x) > 3.6 && Math.abs(z) > 3.6 && Math.hypot(x - 16, z + 2) > 7.8;
     for (const hex of flowerColors) {
       const fm = new THREE.MeshStandardMaterial({
         color: hex,
         emissive: hex,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.15,
         roughness: 0.6,
       });
       const fInst = new THREE.InstancedMesh(petal, fm, 40);
-      for (let k = 0; k < 40; k++) {
-        const x = (Math.random() - 0.5) * WORLD * 1.4;
-        const z = (Math.random() - 0.5) * WORLD * 1.4;
-        m.compose(new THREE.Vector3(x, 0.28, z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
-        fInst.setMatrixAt(k, m);
+      let k = 0;
+      while (k < 40) {
+        const cx = (rand() - 0.5) * WORLD * 1.4;
+        const cz = (rand() - 0.5) * WORLD * 1.4;
+        if (!clear(cx, cz)) continue;
+        for (let j = 0; j < 8 && k < 40; j++) {
+          const a = rand() * Math.PI * 2;
+          const r = Math.sqrt(rand()) * 1.1;
+          const x = cx + Math.cos(a) * r;
+          const z = cz + Math.sin(a) * r;
+          if (!clear(x, z)) continue;
+          m.compose(fpos.set(x, 0.12 + rand() * 0.1, z), still, flat);
+          fInst.setMatrixAt(k++, m);
+        }
       }
       fInst.instanceMatrix.needsUpdate = true;
       this.scene.add(fInst);
@@ -809,6 +873,8 @@ export class Overworld {
     this.player.material.rotation = 0;
     this.lanternLight.position.set(this.player.position.x + 0.6, this.player.position.y + 1.2, this.player.position.z + 0.4);
     if (this.stars) this.stars.position.copy(this.camera.position);
+    this.motes.update(this.reducedMotion ? 0 : this.elapsed, this.player.position.x, this.player.position.z);
+    this.playerShadow?.position.set(this.player.position.x, 0.06, this.player.position.z);
     this.skyTimer += dt;
     if (this.skyTimer > 0.5) { this.skyTimer = 0; this.applySky(); }
     this.updateShrines(dt);
@@ -881,8 +947,12 @@ export class Overworld {
       // pulse only when reduced-motion is off; otherwise a steady lift
       const pulse = isHover && !this.reducedMotion ? Math.sin(this.elapsed * 6) * 0.5 + 0.5 : isHover ? 1 : 0;
       const target = this.npcBaseScale * (1 + (isHover ? 0.1 + pulse * 0.04 : 0));
-      const ns = s.scale.x + (target - s.scale.x) * k;
-      s.scale.set(ns, ns, 1);
+      // ease the hover size on its own value, then breathe on top of it
+      const prev = (s.userData.size as number | undefined) ?? s.scale.x;
+      const ns = prev + (target - prev) * k;
+      s.userData.size = ns;
+      const b = this.reducedMotion ? 0 : Math.sin(this.elapsed * 2.1 + (s.userData.breath as number)) * 0.012;
+      s.scale.set(ns * (1 - b), ns * (1 + b), 1);
       // sprites have no emissive channel; fake the glow by pushing color >1 (ACES tone-maps it warm)
       const mat = s.material as THREE.SpriteMaterial;
       const f = mat.color.r + ((isHover ? 1.6 : 1) - mat.color.r) * k;

@@ -23,6 +23,14 @@ describe("skyLook", () => {
     expect(LOOKS.Leaf.lantern).toBeLessThan(LOOKS.Aqua.lantern);
   });
 
+  it("blends the grade tint and mote colour into the next phase", () => {
+    expect(skyLook("Ember", 1).tint).toBe(LOOKS.Leaf.tint);
+    expect(skyLook("Leaf", 1).mote).toBe(LOOKS.Aqua.mote);
+    const mid = skyLook("Ember", 0.9).tint;
+    expect(mid).not.toBe(LOOKS.Ember.tint);
+    expect(mid).not.toBe(LOOKS.Leaf.tint);
+  });
+
   it("turns the short way round between sun angles", () => {
     const mid = skyLook("Aqua", 0.9); // 300 deg heading to 120 deg
     expect(mid.sunAzimuth).toBeGreaterThanOrEqual(0);

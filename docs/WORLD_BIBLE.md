@@ -128,6 +128,8 @@ makes summons feel earned, paces the real API cost, and folds the hook into the 
 - **Critters:** chibi, expressive, painterly HD-2D sprites on a clean field (matches the
   Spiral pipeline now used). Consistent style prompt lives in the summon function + gen scripts.
 - **World:** stylized-3D, rounded shapes, golden light, soft shadows, bloom on lanterns.
+  The full look (palette per sky phase, post-processing, surfaces, budget) lives in
+  `docs/VISUAL_SPEC.md`.
 - **Audio:** cozy town theme (exists) + a distinct battle theme (todo) + a Wellspring theme
   for the finale. SFX for hits/catch/level (exist).
 

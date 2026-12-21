@@ -8,6 +8,7 @@ import "./style.css";
 import { installOverlayAccessibility } from "./ui/accessibility";
 import { spriteUrl } from "./game/customSpecies";
 import { Overworld, BLOOM_LAYER, WAYPOINTS } from "./world/overworld";
+import { makeDreamPasses } from "./world/dreamPost";
 import { linesFor, nextShrine } from "./game/shrines";
 import type { Npc } from "./world/overworld";
 import { makeCritter, xpToNext } from "./game/battle";
@@ -124,12 +125,18 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.setSize(window.innerWidth, window.innerHeight);
 composer.addPass(renderPass);
 composer.addPass(mixPass);
+// dream look (docs/VISUAL_SPEC.md): miniature focus on the player, then a phase-tinted grade
+const dream = makeDreamPasses(window.innerWidth, window.innerHeight);
+composer.addPass(dream.tiltH);
+composer.addPass(dream.tiltV);
 composer.addPass(new OutputPass());
+composer.addPass(dream.grade);
 
 function renderScene() {
   world.scene.traverse(darkenNonBloom);
   bloomComposer.render();
   world.scene.traverse(restoreMaterial);
+  dream.setTint(world.look.tint);
   composer.render();
 }
 
@@ -1069,6 +1076,7 @@ window.addEventListener("resize", () => {
   renderer.setSize(w, h);
   bloomComposer.setSize(w, h);
   composer.setSize(w, h);
+  dream.resize(w, h);
   world.onResize(w / h);
   insetAt = -Infinity;
   frozenBehindMenu = false; // a resize clears the canvas, so redraw the frame behind any open menu
