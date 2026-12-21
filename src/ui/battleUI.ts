@@ -301,6 +301,7 @@ export function runBattle(
     );
   };
 
+  const REWARD_CARD_MS = 3200;
   // Level-ups and evolutions stack up as cards so a later log line never hides them.
   const rewardCard = (title: string, detail: string, monId: string): void => {
     let stack = root.querySelector<HTMLElement>(".reward-stack");
@@ -316,6 +317,11 @@ export function runBattle(
     card.querySelector("strong")!.textContent = title;
     card.querySelector("small")!.textContent = detail;
     stack.appendChild(card);
+    // Each card stays long enough to read, then fades so cards never pile up across foes.
+    window.setTimeout(() => {
+      card.classList.add("leaving");
+      window.setTimeout(() => card.remove(), 400);
+    }, REWARD_CARD_MS + stack.childElementCount * 600);
   };
 
   const announceXp = (via: string, levels: number) => {

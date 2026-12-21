@@ -1604,3 +1604,4 @@ body:has(.battle, .title, .faint, .victory) > .hud { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .reward-card { animation: none; } }
 /* Dawn is a light sky: switch the arena's light readouts to dark ink so they stay legible. */
 .battle.sky-dawn .hp-number, .battle.sky-dawn .intent { color: var(--forest); text-shadow: 0 1px 0 #fff8; }
+.reward-card.leaving { opacity: 0; transform: translateY(-6px); transition: opacity 0.4s ease, transform 0.4s ease; }
