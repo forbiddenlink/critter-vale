@@ -83,7 +83,18 @@ export function playHum(host: HTMLElement, opts: HumOptions): Promise<TapGrade[]
   });
 
   return new Promise((resolve) => {
-    const t0 = performance.now() + (tutorial ? TUTORIAL_DELAY_MS : START_DELAY_MS) + LEAD_MS;
+    let t0 = performance.now() + (tutorial ? TUTORIAL_DELAY_MS : START_DELAY_MS) + LEAD_MS;
+    // A hidden tab stops animation frames: slide the beat clock past the gap so the
+    // player does not come back to every beat already marked a miss.
+    let hiddenAt = 0;
+    const onVisibility = (): void => {
+      if (document.visibilityState === "hidden") hiddenAt = performance.now();
+      else if (hiddenAt) {
+        t0 += performance.now() - hiddenAt;
+        hiddenAt = 0;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     const sounded = beats.map(() => false);
     let raf = 0;
     let done = false;
@@ -103,6 +114,7 @@ export function playHum(host: HTMLElement, opts: HumOptions): Promise<TapGrade[]
       markTutorialSeen();
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("visibilitychange", onVisibility);
       setTimeout(() => {
         layer.remove();
         resolve(grades.map((g) => g ?? "miss"));
