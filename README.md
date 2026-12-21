@@ -9,7 +9,7 @@ Play it: https://critter-vale.vercel.app
 - Explore the overworld, talk to characters and enter buildings. Progress (team, caught critters, player position) is saved in the browser with localStorage (`src/game/save.ts`).
 - Turn-based battles against rival tamers, with Wardens and Crests.
 - A Critter-Dex with detail cards, a shop, a Fusion Lab and a Summon Lab (`src/ui/`).
-- Summon Lab generates new critters through a Vercel serverless function (`api/summon.js`) that proxies the Spiral image API. It validates input, throttles by IP and enforces a daily cap.
+- Summon Lab generates new critters through a Vercel serverless function (`api/summon.js`) that proxies the Spiral image API. It validates input, throttles by IP, limits each IP to a few summons a day and enforces a global daily cap.
 - Keyboard and touch controls.
 
 See [docs/WORLD_BIBLE.md](./docs/WORLD_BIBLE.md) for tone, lore and story systems. It is a living design doc, not a spec; gameplay truth lives in the code.
@@ -59,6 +59,10 @@ There is no `.env.example`. These are read in `api/` only and are never exposed 
 - `SPIRAL_API_KEY` (required for the Summon Lab)
 - `SUMMON_DAILY_CAP` (optional; defaults to 50 generations per day)
 - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` and `KV_REST_API_TOKEN` (optional; when a pair is set, the throttle and daily cap are shared across instances through Redis, otherwise they are per warm instance, see `api/_guard.js`)
+
+One build-time variable is public by design:
+
+- `VITE_SENTRY_DSN` (optional; enables browser error reporting in `src/sentry.ts`, off when unset)
 
 ## Project structure
 

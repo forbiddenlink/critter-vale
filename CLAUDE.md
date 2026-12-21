@@ -47,14 +47,23 @@ pnpm test          # vitest run
 ## Env vars
 
 `SPIRAL_API_KEY` - server-side only, read in `api/summon.js`, never exposed to the client.
-`SUMMON_DAILY_CAP` - optional, paid Spiral runs per instance per day (default 50).
+`SUMMON_DAILY_CAP` - optional, paid Spiral runs per day (default 50).
+`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or Vercel's `KV_REST_API_URL` +
+`KV_REST_API_TOKEN`) - optional, share the spend guard across instances. Set both or neither.
+`VITE_SENTRY_DSN` - optional, public, enables browser error reporting (`src/sentry.ts`).
 
 ## Gotchas
 
-- `api/summon.js` spend guards live in `api/_guard.js`: 6 paid POSTs per IP per minute, a
-  daily budget of paid runs (`SUMMON_DAILY_CAP`, default 50), and a same-origin check. All of
-  it is per warm instance and resets on cold start; a shared store (e.g. Upstash) is the real
-  limiter if traffic grows.
+- `api/summon.js` spend guards live in `api/_guard.js`: 6 paid POSTs per IP per minute, 8 paid
+  runs per IP per UTC day (taken before the global budget), a daily budget of paid runs
+  (`SUMMON_DAILY_CAP`, default 50), 60 polls per IP per minute, and a required same-origin
+  `Origin` header on POST. Keys are prefixed with `VERCEL_ENV`, so preview and production do
+  not share counters. With Upstash env set, all of this lives in Redis and is shared across
+  instances; a half-set pair refuses paid runs instead of falling back. Without Upstash env it
+  is per warm instance and resets on cold start.
+- The server records which run ids it started (`recordRun` / `runKind`). With Redis, polls and
+  bg only accept recorded runs, and bg only accepts `gen` runs. The memory guard cannot see
+  other instances, so it treats an unknown id as a `gen` run rather than fail a paid summon.
 - Background removal (`op:"bg"`) takes a gen `runId`, not an image URL: the server reads that
   run's output itself, once per run, so the endpoint cannot clean arbitrary images.
 - `runId` values (Spiral run UUIDs) are validated against a strict UUID allowlist before being

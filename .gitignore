@@ -32,3 +32,8 @@ design-research/screenshots/
 design-research/*lighthouse*.html
 design-research/*lighthouse*.json
 design-research/gameplay-run.json
+
+# Env files (the template .env.example is tracked)
+.env
+.env.*
+!.env.example
