@@ -753,29 +753,45 @@ export class Overworld {
       }
     }
 
-    // trees: trunk + stacked canopy, varied
+    // trees: trunk + stacked canopy, varied. Instanced: 4 draw calls (plus shadows) instead of 4 per tree.
+    const trees: { x: number; z: number; green: THREE.Color }[] = [];
     for (let i = 0; i < 34; i++) {
       const x = (Math.random() - 0.5) * WORLD * 1.9;
       const z = (Math.random() - 0.5) * WORLD * 1.9;
       if (Math.abs(x) < 22 && Math.abs(z) < 22) continue;
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.4, 0.55, 2.6, 7),
-        new THREE.MeshStandardMaterial({ color: 0x7a4a25, roughness: 1 })
-      );
-      trunk.position.set(x, 1.3, z);
-      trunk.castShadow = true;
-      this.scene.add(trunk);
       // HSL keeps every tree green; adding to a packed hex int carried across channels into navy/purple (VIS-001)
       const green = new THREE.Color().setHSL(0.3 + Math.random() * 0.06, 0.4 + Math.random() * 0.1, 0.3 + Math.random() * 0.08);
-      for (let l = 0; l < 3; l++) {
-        const leaf = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(2.2 - l * 0.4, 0),
-          new THREE.MeshStandardMaterial({ color: green, roughness: 0.9, flatShading: true })
-        );
-        leaf.position.set(x, 3.2 + l * 1.1, z);
-        leaf.castShadow = true;
-        this.scene.add(leaf);
-      }
+      trees.push({ x, z, green });
+    }
+    const place = new THREE.Object3D();
+    const trunks = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.4, 0.55, 2.6, 7),
+      new THREE.MeshStandardMaterial({ color: 0x7a4a25, roughness: 1 }),
+      trees.length
+    );
+    trunks.castShadow = true;
+    trees.forEach((t, i) => {
+      place.position.set(t.x, 1.3, t.z);
+      place.updateMatrix();
+      trunks.setMatrixAt(i, place.matrix);
+    });
+    trunks.computeBoundingSphere();
+    this.scene.add(trunks);
+    for (let l = 0; l < 3; l++) {
+      const leaves = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(2.2 - l * 0.4, 0),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
+        trees.length
+      );
+      leaves.castShadow = true;
+      trees.forEach((t, i) => {
+        place.position.set(t.x, 3.2 + l * 1.1, t.z);
+        place.updateMatrix();
+        leaves.setMatrixAt(i, place.matrix);
+        leaves.setColorAt(i, t.green);
+      });
+      leaves.computeBoundingSphere();
+      this.scene.add(leaves);
     }
   }
 
