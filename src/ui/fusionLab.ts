@@ -4,7 +4,7 @@
 import type { Critter } from "../game/battle";
 import { fuseSpecies, spriteUrl } from "../game/customSpecies";
 import type { CustomSpecies } from "../game/customSpecies";
-import { generateCritter, type Wallet } from "./summonApi";
+import { failureMessage, generateCritter, type Wallet } from "./summonApi";
 
 const STATUS_LINES = [
   "The Wellspring stirs...",
@@ -32,11 +32,14 @@ export function openFusionLab(ctx: FusionCtx) {
     root.remove();
     window.removeEventListener("keydown", onKey);
   };
+  // Same rule as the Summon Lab: once Motes are spent, a stray Escape must not discard the fusion.
+  let paid = false;
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape" && !paid) close();
   };
 
   const renderPicker = () => {
+    paid = false;
     if (ctx.party.length < 2) {
       root.innerHTML = `
         <div class="summon-panel">
@@ -113,9 +116,10 @@ export function openFusionLab(ctx: FusionCtx) {
     root.innerHTML = `
       <div class="summon-panel">
         <div class="summon-head"><h2>Fusion failed</h2><button class="summon-close" aria-label="Close">✕</button></div>
-        <p class="summon-sub">${msg}</p>
+        <p class="summon-sub"></p>
         <div class="summon-actions"><button class="summon-go" data-act="retry">Back</button></div>
       </div>`;
+    root.querySelector(".summon-sub")!.textContent = msg;
     root.querySelector(".summon-close")!.addEventListener("click", close);
     root.querySelector('[data-act="retry"]')!.addEventListener("click", renderPicker);
   };
@@ -148,6 +152,7 @@ export function openFusionLab(ctx: FusionCtx) {
     const b = ctx.party[sel[1]];
     // Charge before the paid generation, so closing the preview is not a free reroll.
     if (!ctx.wallet.spend(ctx.cost)) return;
+    paid = true;
     cancelled = false;
     const stopStatus = renderLoading();
     try {
@@ -159,8 +164,9 @@ export function openFusionLab(ctx: FusionCtx) {
     } catch (err) {
       stopStatus();
       if (!cancelled) {
+        paid = false; // refunded: Escape may close the error view
         ctx.wallet.refund(ctx.cost);
-        renderError((err as Error).message === "timed out" ? "That took too long. Your Motes were returned." : "The fusion fizzled. Your Motes were returned.");
+        renderError(failureMessage(err, "The fusion fizzled."));
       }
     }
   }

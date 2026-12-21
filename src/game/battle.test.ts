@@ -168,3 +168,12 @@ describe("SPECIES data integrity", () => {
     }
   });
 });
+
+describe("gainXp on a fainted critter", () => {
+  it("levels up but stays at 0 HP (no revive by level-up)", () => {
+    const c = makeCritter("emberpup", 5);
+    c.hp = 0;
+    expect(gainXp(c, 200_000)).toBeGreaterThan(0);
+    expect(c.hp).toBe(0);
+  });
+});

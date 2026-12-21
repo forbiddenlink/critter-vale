@@ -23,8 +23,8 @@ import type { SpriteReadyDetail } from "./game/customSpecies";
 import type { CustomSpecies } from "./game/customSpecies";
 import { ITEMS, SHOP_ORDER, starterBag, STARTER_SPRIGS, battleReward, add } from "./game/items";
 import type { Bag, ItemId } from "./game/items";
-import { sfx, startMusic, toggleMusic, installUiSounds, armMusicOnGesture } from "./audio";
-import { readSave, writeSave, clearSave } from "./game/save";
+import { sfx, startMusic, toggleMusic, installUiSounds, armMusicOnGesture, musicEnabled } from "./audio";
+import { readSave, writeSave, clearSave, backupUnreadableSave, SAVE_KEY } from "./game/save";
 import type { SaveData } from "./game/save";
 import { quirkDef } from "./game/traits";
 import { initSentry } from "./sentry";
@@ -33,8 +33,19 @@ import { initAnalytics } from "./analytics";
 const app = document.querySelector<HTMLElement>("#app")!;
 installOverlayAccessibility();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, matchMedia("(max-width: 760px)").matches ? 1.5 : 2));
+function createRenderer(): THREE.WebGLRenderer {
+  try {
+    return new THREE.WebGLRenderer({ antialias: true });
+  } catch (err) {
+    // No WebGL (disabled, blocklisted GPU, or lost at startup): say so instead of a blank page.
+    initSentry();
+    app.innerHTML = `<div class="title"><div class="title-inner"><h2>This game needs WebGL</h2><p>Your browser could not start 3D graphics. Turn on hardware acceleration or try another browser, then reload.</p></div></div>`;
+    throw err;
+  }
+}
+const pixelRatio = (): number => Math.min(window.devicePixelRatio, matchMedia("(max-width: 760px)").matches ? 1.5 : 2);
+const renderer = createRenderer();
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -157,6 +168,7 @@ hud.addEventListener("click", (event: MouseEvent): void => {
         else if (outcome === "shared") showToast(`${mate.species.name}'s card shared.`);
         else if (outcome === "failed") showToast("Could not share this card.");
       })
+      .catch(lazyLoadFailed)
       .finally(() => { shareButton.disabled = false; });
     return;
   }
@@ -175,9 +187,9 @@ document.body.appendChild(hud);
 
 const mute = document.createElement("button");
 mute.className = "mute";
-mute.textContent = "Sound on";
-mute.setAttribute("aria-label", "Sound on: toggle music");
-mute.setAttribute("aria-pressed", "true");
+mute.textContent = musicEnabled() ? "Sound on" : "Sound off";
+mute.setAttribute("aria-label", `${mute.textContent}: toggle music`);
+mute.setAttribute("aria-pressed", String(musicEnabled()));
 mute.title = "Toggle music";
 mute.addEventListener("click", () => {
   const enabled = toggleMusic();
@@ -210,9 +222,14 @@ function drawHud() {
     <details class="hud-notes"><summary>Trail notes &amp; controls</summary><p>Befriended: ${caught.length ? caught.join(", ") : "none yet"}</p><small>WASD / arrows · grass = wild dreamlings · E talk/enter · green pad heals · C = Dreambook</small><p>${(["Ember", "Leaf", "Aqua"] as Element[]).map((c) => `${elementLabel(c)} ${crests.has(c) ? "✓" : "no"}`).join(" · ")}</p></details>`;
 }
 
+// Another tab wrote or cleared the save: stop writing from this one so a stale tab never
+// overwrites newer progress (or resurrects a save after New game).
+let saveOwnedElsewhere = false;
+let warnedSaveFailed = false;
+
 function persist() {
-  if (!team.length) return;
-  writeSave({
+  if (!team.length || saveOwnedElsewhere) return;
+  const ok = writeSave({
     team: team.map((m) => ({ id: m.species.id, level: m.level, xp: m.xp, hp: m.hp, quirk: m.quirk })),
     caught,
     pos: world.getPos(),
@@ -225,9 +242,15 @@ function persist() {
     champion: isChampion,
     beaten: [...beatenTrainers],
   });
+  if (!ok && !warnedSaveFailed) {
+    warnedSaveFailed = true;
+    showToast("Progress can't be saved in this browser (storage is full or blocked).");
+  }
 }
 
 world.partyTopLevel = () => team.reduce((top, m) => Math.max(top, m.level), 1);
+// A lone starter with no XP has not yet won or befriended anything.
+world.gentleWilds = () => team.length === 1 && team[0].xp === 0;
 world.onEncounter = ({ speciesId, level }) => {
   sfx("encounter");
   seen.add(speciesId); // dex: encountered
@@ -279,7 +302,8 @@ function confirmNightmare(npc: Npc) {
   </div>`;
   box.querySelector("#cnTitle")!.textContent = `Calm ${npc.name}'s dream?`;
   document.body.appendChild(box);
-  box.querySelector<HTMLButtonElement>("button")!.focus();
+  // Focus the safe choice: a held Enter/Space from the conversation must not start a hard fight.
+  box.querySelector<HTMLButtonElement>('[data-go=""]')!.focus();
   const close = (go: boolean) => {
     box.remove();
     window.removeEventListener("keydown", onKey, true);
@@ -338,7 +362,14 @@ function startTrainer(npc: Npc) {
 world.onInteract = (npc) => {
   const d = document.createElement("div");
   d.className = "dialog";
-  d.tabIndex = 0;
+  d.setAttribute("role", "dialog");
+  d.setAttribute("aria-label", npc.name);
+  // Built once: the line is a live region (re-creating it would not announce), and Continue is a
+  // real button so screen reader and switch users can advance.
+  d.innerHTML = `<div class="dialog-box"><div class="dialog-name"></div><p aria-live="polite"></p><button type="button" class="dialog-cont"></button></div>`;
+  d.querySelector(".dialog-name")!.textContent = npc.name;
+  const lineEl = d.querySelector("p")!;
+  const cont = d.querySelector<HTMLButtonElement>(".dialog-cont")!;
   let i = 0;
   // The Champion is sealed until you hold all three Crests.
   const gated = !!npc.champion && crests.size < 3;
@@ -347,7 +378,8 @@ world.onInteract = (npc) => {
     : linesFor(npc, beatenTrainers.has(npc.name));
   const render = () => {
     const how = matchMedia("(pointer: coarse)").matches ? "tap" : "E / space / click";
-    d.innerHTML = `<div class="dialog-box"><div class="dialog-name">${npc.name}</div><p>${lines[i]}</p><div class="dialog-cont">Continue → ${how}${i < lines.length - 1 ? "" : " to close"}</div></div>`;
+    lineEl.textContent = lines[i];
+    cont.textContent = `Continue → ${how}${i < lines.length - 1 ? "" : " to close"}`;
   };
   const afterDialog = () => {
     if (!gated && npc.challenge && !beatenTrainers.has(npc.name)) {
@@ -367,6 +399,7 @@ world.onInteract = (npc) => {
     else render();
   };
   const onKey = (e: KeyboardEvent) => {
+    if (e.repeat) return; // a held key must not skip through lines (or accept a fight)
     // Lowercase so Shift or Caps Lock still advance: the overworld opens
     // this dialog on either case of E (overworld.ts lowercases the key).
     const k = e.key.toLowerCase();
@@ -379,7 +412,14 @@ world.onInteract = (npc) => {
   window.addEventListener("keydown", onKey);
   render();
   document.body.appendChild(d);
+  cont.focus();
 };
+
+/** A lazy chunk failed (flaky network, or a redeploy replaced it): say so instead of a dead click. */
+function lazyLoadFailed(err: unknown): void {
+  console.error("lazy load failed", err);
+  showToast("That could not open. Check your connection or reload the page.");
+}
 
 function showToast(msg: string) {
   const t = document.createElement("div");
@@ -530,10 +570,11 @@ function showInterior(b: { name: string; kind: "home" | "lab" | "post"; color: n
   if (document.querySelector(".interior")) return;
   const root = document.createElement("div");
   root.className = `interior interior-${b.kind}`;
-  const close = () => {
+  // keepPaused: a lab is about to open from a lazy chunk; the world resumes once it is on screen.
+  const close = (keepPaused = false) => {
     root.remove();
     window.removeEventListener("keydown", onKey);
-    world.resume();
+    if (!keepPaused) world.resume();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") close();
@@ -561,7 +602,7 @@ function showInterior(b: { name: string; kind: "home" | "lab" | "post"; color: n
     </div>`;
   document.body.appendChild(root);
 
-  root.querySelector(".io-close")!.addEventListener("click", close);
+  root.querySelector(".io-close")!.addEventListener("click", () => close());
   root.addEventListener("click", (e) => {
     if (e.target === root) close();
   });
@@ -572,15 +613,17 @@ function showInterior(b: { name: string; kind: "home" | "lab" | "post"; color: n
         restAtHome();
         close();
       } else if (act === "summon") {
-        close();
-        void import("./ui/summonLab").then(({ openSummonLab }) =>
-          openSummonLab(onSummoned, wallet, SUMMON_COST, () => team.length >= MAX_TEAM),
-        );
+        close(true);
+        void import("./ui/summonLab")
+          .then(({ openSummonLab }) => openSummonLab(onSummoned, wallet, SUMMON_COST, () => team.length >= MAX_TEAM))
+          .catch(lazyLoadFailed)
+          .finally(() => world.resume()); // the open lab blocks input itself (inputBlocked)
       } else if (act === "fuse") {
-        close();
-        void import("./ui/fusionLab").then(({ openFusionLab }) =>
-          openFusionLab({ party: team, wallet, cost: FUSION_COST, onFused }),
-        );
+        close(true);
+        void import("./ui/fusionLab")
+          .then(({ openFusionLab }) => openFusionLab({ party: team, wallet, cost: FUSION_COST, onFused }))
+          .catch(lazyLoadFailed)
+          .finally(() => world.resume());
       } else {
         close(); // leave
       }
@@ -657,6 +700,26 @@ function handleFaint() {
 }
 
 window.addEventListener("beforeunload", persist);
+// Mobile browsers often skip beforeunload; these fire reliably when the tab is backgrounded.
+window.addEventListener("pagehide", persist);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") persist();
+});
+window.addEventListener("storage", (e: StorageEvent) => {
+  if (e.key !== SAVE_KEY || saveOwnedElsewhere || !team.length) return;
+  saveOwnedElsewhere = true;
+  // A toast could expire while this tab is hidden, leaving the player in a tab that silently
+  // never saves. Block play until they reload (the .title class blocks world input).
+  const lock = document.createElement("div");
+  lock.className = "title save-lock";
+  lock.setAttribute("role", "alertdialog");
+  lock.setAttribute("aria-modal", "true");
+  lock.setAttribute("aria-labelledby", "save-lock-h");
+  lock.innerHTML = `<div class="title-inner"><h2 id="save-lock-h">This game is open in another tab</h2><p>Progress there replaced this tab's game. Reload to pick up from it.</p><button class="summon-go" type="button">Reload</button></div>`;
+  lock.querySelector("button")!.addEventListener("click", () => location.reload());
+  document.body.appendChild(lock);
+  lock.querySelector<HTMLButtonElement>("button")!.focus();
+});
 
 // New Game button (clears save)
 const reset = document.createElement("button");
@@ -691,7 +754,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 const openGuide = (): void => {
-  void import("./ui/fieldGuide").then(({ openFieldGuide }) => openFieldGuide());
+  void import("./ui/fieldGuide").then(({ openFieldGuide }) => openFieldGuide()).catch(lazyLoadFailed);
 };
 const guideBtn = document.createElement("button");
 guideBtn.className = "mute guidebtn";
@@ -714,6 +777,7 @@ shareBtn.addEventListener("click", () => {
       else if (outcome === "shared") showToast("Team card shared.");
       else if (outcome === "failed") showToast("Could not make the team card.");
     })
+    .catch(lazyLoadFailed)
     .finally(() => { shareBtn.disabled = false; });
 });
 const tools = document.createElement("nav");
@@ -734,9 +798,20 @@ touchControls.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((button:
   button.addEventListener("pointerdown", (event: PointerEvent): void => {
     event.preventDefault(); button.setPointerCapture(event.pointerId); world.setMovementKey(key, true);
   });
-  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
     button.addEventListener(name, (): void => world.setMovementKey(key, false));
   }
+  // Keyboard and switch users: holding Enter or Space on a focused arrow walks, like a held press.
+  const isPress = (e: KeyboardEvent): boolean => e.key === "Enter" || e.key === " ";
+  button.addEventListener("keydown", (e: KeyboardEvent): void => {
+    if (!isPress(e)) return;
+    e.preventDefault();
+    e.stopPropagation(); // the world's own key handler must not also read Space or Enter
+    world.setMovementKey(key, true);
+  });
+  button.addEventListener("keyup", (e: KeyboardEvent): void => {
+    if (isPress(e)) world.setMovementKey(key, false);
+  });
 });
 touchControls.querySelector(".touch-interact")!.addEventListener("click", (): void => world.interact());
 document.body.appendChild(touchControls);
@@ -750,9 +825,12 @@ function resumeFromSave(s: SaveData) {
   for (const c of s.team) {
     const m = makeCritter(c.id, c.level, c.quirk);
     m.xp = c.xp;
-    if (typeof c.hp === "number") m.hp = Math.max(1, Math.min(m.maxHp, c.hp));
+    if (typeof c.hp === "number") m.hp = Math.max(0, Math.min(m.maxHp, c.hp));
     team.push(m);
   }
+  // Saved mid-whiteout (everyone asleep): finish the respawn the reload interrupted.
+  const wokeAtHome = team.every((m) => m.hp <= 0);
+  if (wokeAtHome) team.forEach((m) => (m.hp = m.maxHp));
   (s.seen ?? []).forEach((id) => seen.add(id));
   (s.caughtIds ?? []).forEach((id) => caughtIds.add(id));
   sprigs = s.sprigs ?? 0;
@@ -762,7 +840,8 @@ function resumeFromSave(s: SaveData) {
   (s.beaten ?? []).forEach((n) => beatenTrainers.add(n));
   world.setCalmedShrines(crests);
   syncDex();
-  world.setPos(s.pos.x, s.pos.z);
+  if (wokeAtHome) world.setPos(-10, 5); // the home / healing pad, as in handleFaint
+  else world.setPos(s.pos.x, s.pos.z);
   world.resume();
   drawHud();
   armMusicOnGesture();
@@ -884,10 +963,12 @@ if (saved.status === "ok") {
     resumeFromSave(saved.data);
   } catch (err) {
     console.error("resumeFromSave failed", err);
+    backupUnreadableSave();
     resetInMemoryState();
     showTitle(UNREADABLE_SAVE);
   }
 } else {
+  if (saved.status === "corrupt") backupUnreadableSave();
   showTitle(saved.status === "corrupt" ? UNREADABLE_SAVE : undefined);
 }
 
@@ -963,6 +1044,10 @@ initAnalytics();
 window.addEventListener("resize", () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  // Moving the window to another monitor or zooming changes devicePixelRatio.
+  renderer.setPixelRatio(pixelRatio());
+  bloomComposer.setPixelRatio(pixelRatio());
+  composer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h);
   bloomComposer.setSize(w, h);
   composer.setSize(w, h);

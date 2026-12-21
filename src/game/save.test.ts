@@ -2,7 +2,7 @@
 // clauses) once localStorage is available, so we back it with an in-memory Storage
 // stand-in rather than pulling in jsdom for one file.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { loadSave, writeSave, clearSave, readSave, validateSave, migrateLegacyNames } from "./save";
+import { backupUnreadableSave, loadSave, writeSave, clearSave, readSave, validateSave, migrateLegacyNames } from "./save";
 import { ITEMS } from "./items";
 import type { SaveData } from "./save";
 
@@ -142,7 +142,7 @@ describe("validateSave / readSave (DATA-001: a bad save must not brick the game)
 
   it("accepts a team member whose species comes from the save's own custom list", () => {
     const custom = {
-      id: "zorp-1",
+      id: "custom-zorp-1",
       name: "Zorp",
       element: "Leaf",
       baseHp: 40,
@@ -157,8 +157,18 @@ describe("validateSave / readSave (DATA-001: a bad save must not brick the game)
         { name: "B", power: 30, element: "Normal" },
       ],
     };
-    const save = { ...sampleSave, team: [{ id: "zorp-1", level: 3, xp: 0, hp: 9 }], custom: [custom] };
+    const save = { ...sampleSave, team: [{ id: "custom-zorp-1", level: 3, xp: 0, hp: 9 }], custom: [custom] };
     expect(validateSave(save)).not.toBeNull();
+    // A hand-edited save must not smuggle markup into fields the game renders as HTML.
+    const tampered = (patch: Record<string, unknown>) => validateSave({ ...save, custom: [{ ...custom, ...patch }] });
+    expect(tampered({ name: '<img src=x onerror=alert(1)>' })).toBeNull();
+    expect(tampered({ imageUrl: 'x" onerror="alert(1)' })).toBeNull();
+    expect(tampered({ imageUrl: "javascript:alert(1)" })).toBeNull();
+    expect(tampered({ color: "red;background:url(x)" })).toBeNull();
+    expect(tampered({ id: "emberpup" })).toBeNull(); // a custom entry cannot replace a built-in species
+    expect(tampered({ imageUrl: "/sprites/emberpup.png" })).not.toBeNull();
+    // Fused names made before code-point slicing can end in a lone surrogate; still a valid save.
+    expect(tampered({ name: "a\uD842" })).not.toBeNull();
   });
 
   it("rejects prototype-key species ids like constructor", () => {
@@ -229,5 +239,31 @@ describe("Dreamkeepers rename keeps old saves working", () => {
   it("still validates an old bag of balls, now shown as chimes", () => {
     expect(validateSave(legacy)).not.toBeNull();
     expect(ITEMS["vale-ball"].name).toBe("Hum Chime");
+  });
+});
+
+describe("forward-compatible saves and backups", () => {
+  it("drops an unknown bag item and an unknown quirk instead of rejecting the save", () => {
+    const data = validateSave({
+      ...sampleSave,
+      bag: { ...(sampleSave.bag ?? {}), "item-from-the-future": 2 },
+      team: [{ ...sampleSave.team[0], quirk: "quirk-from-the-future" }],
+    });
+    expect(data).not.toBeNull();
+    expect(data!.bag).not.toHaveProperty("item-from-the-future");
+    expect(data!.team[0].quirk).toBeUndefined();
+  });
+
+  it("writeSave reports whether the write landed", () => {
+    expect(writeSave(sampleSave)).toBe(true);
+  });
+
+  it("backs up an unreadable save once, before a fresh start overwrites it", () => {
+    memory.setItem(SAVE_KEY, "{broken");
+    expect(backupUnreadableSave()).toBe(true);
+    expect(memory.getItem(`${SAVE_KEY}.bak`)).toBe("{broken");
+    memory.setItem(SAVE_KEY, "{broken again");
+    expect(backupUnreadableSave()).toBe(false); // the first backup is kept
+    expect(memory.getItem(`${SAVE_KEY}.bak`)).toBe("{broken");
   });
 });

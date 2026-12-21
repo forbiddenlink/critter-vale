@@ -122,6 +122,19 @@ export function runBattle(
   `;
   document.body.appendChild(root);
   root.querySelector<HTMLButtonElement>(".move")?.focus(); // keyboard players start on the first move
+  // The action row opens where the touch D-pad was: a walking tap landing just after an encounter
+  // must not press Bag, Befriend or Run. Swallow pointer clicks for a moment (keyboard is unaffected).
+  const openedAt = performance.now();
+  root.addEventListener(
+    "click",
+    (e: MouseEvent) => {
+      if (e.detail > 0 && performance.now() - openedAt < 400) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+    true
+  );
 
   const flashEl = document.createElement("div");
   flashEl.className = "flash";
@@ -154,12 +167,16 @@ export function runBattle(
     return turned;
   };
 
+  // The move drawn in the intent line; foeTurn uses exactly this one, even if the sky turned since.
+  let shownIntent: ReturnType<typeof foeIntent> | null = null;
   const drawIntent = (): void => {
     if (drowsy) {
+      shownIntent = null;
       el("#intent").textContent = `${foe.species.name} is drowsy. Calm it with a hum.`;
       return;
     }
     const m = foeIntent(foe, active, sky.phase);
+    shownIntent = m;
     const mult = elementMultiplier(m.element, active.species.element);
     el("#intent").textContent = `Next: ${m.name} (${elementLabel(m.element)}${mult > 1 ? ", strong vs you" : mult < 1 ? ", resisted" : ""})`;
   };
@@ -422,8 +439,12 @@ export function runBattle(
         drawTrust();
         renderFoe();
         log(nightmare ? `Another Nightmare stirs: ${foe.species.name}!` : `${opts.trainerName} sent out ${foe.species.name}!`);
-        setBusy(false);
+        // A double knockout (recoil) leaves our side down too: switch or lose before acting again.
+        if (active.hp <= 0) playerFaint();
+        else setBusy(false);
       }, 900);
+    } else if (!party.some((m) => m.hp > 0)) {
+      setTimeout(() => finish("lost", null), 700); // both sides fell and nobody is left standing
     } else {
       setTimeout(() => finish("won", null), 700);
     }
@@ -441,7 +462,8 @@ export function runBattle(
 
   const foeTurn = () => {
     updateSky();
-    const move = foeIntent(foe, active, sky.phase); // the move the player was shown
+    const move = shownIntent ?? foeIntent(foe, active, sky.phase); // the move the player was shown
+    shownIntent = null;
     const adjusted = adjustDamage(foe, active, moveDamage(foe, active, move), move);
     const dmg = Math.max(1, Math.round(adjusted.dmg * guard));
     const guarded = guard < 1;
@@ -456,12 +478,13 @@ export function runBattle(
     drawHp();
     drawIntent();
     if (guarded) log(`${active.species.name} hummed steady and took only ${dmg}.`);
-    if (active.hp <= 0) {
-      log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)}`);
-      setTimeout(playerFaint, 650);
-    } else if (foe.hp <= 0) {
+    if (foe.hp <= 0) {
+      // Resolve the foe first; foeFaint then handles our own knockout on a double KO.
       log(`${foeLabel(foe)} used ${move.name}, but the thorns lulled it!`);
       setTimeout(foeFaint, 650);
+    } else if (active.hp <= 0) {
+      log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)}`);
+      setTimeout(playerFaint, 650);
     } else {
       if (!guarded) log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)} Your move.`);
       setBusy(false);

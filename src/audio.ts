@@ -76,8 +76,31 @@ function pool(name: SfxName): HTMLAudioElement[] {
 }
 
 // Sound state: `started` flips on the first user gesture, `enabled` is the player's mute toggle.
+const MUTE_KEY = "critter-vale-muted";
 let started = false;
-let enabled = true;
+let enabled = readEnabled();
+
+/** The mute choice survives reloads; storage can be blocked, so default to sound on. */
+function readEnabled(): boolean {
+  try {
+    return localStorage.getItem(MUTE_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+
+function storeEnabled(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(MUTE_KEY);
+    else localStorage.setItem(MUTE_KEY, "1");
+  } catch {
+    /* storage blocked: the choice lasts for this page only */
+  }
+}
+
+export function musicEnabled(): boolean {
+  return enabled;
+}
 let context: MusicContext = "field";
 let music: HTMLAudioElement | null = null;
 
@@ -317,10 +340,12 @@ export function setMusicContext(next: MusicContext) {
 export function toggleMusic(): boolean {
   if (!started) {
     enabled = true;
+    storeEnabled(true);
     startMusic();
     return true;
   }
   enabled = !enabled;
+  storeEnabled(enabled);
   if (enabled) {
     const ctx = ensureCtx();
     if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
@@ -330,6 +355,20 @@ export function toggleMusic(): boolean {
     stopAllSfx();
   }
   return enabled;
+}
+
+// A hidden tab keeps no music running; it picks up again when the player comes back.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!started) return;
+    if (document.visibilityState === "hidden") {
+      pauseAllMusic();
+      void audioCtx?.suspend().catch(() => {});
+    } else if (enabled) {
+      if (audioCtx && audioCtx.state !== "running") void audioCtx.resume().catch(() => {});
+      playCurrent();
+    }
+  });
 }
 
 // --- gesture unlock: listeners stay armed until audio is actually running ---

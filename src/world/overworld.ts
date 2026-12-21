@@ -291,6 +291,8 @@ export class Overworld {
   onEncounter: ((e: Encounter) => void) | null = null;
   /** Strongest party level; wired by main so wild levels scale with the team. */
   partyTopLevel: () => number = () => 6;
+  /** True until the player's first win or befriend; keeps early wild foes at or below the starter. */
+  gentleWilds: () => boolean = () => false;
   onInteract: ((npc: Npc) => void) | null = null;
   onHeal: (() => void) | null = null;
   onEnterBuilding: ((b: Building) => void) | null = null;
@@ -785,7 +787,7 @@ export class Overworld {
     this.elapsed += dt;
     for (const mat of this.windMats) {
       const sh = (mat.userData as { shader?: THREE.WebGLProgramParametersWithUniforms }).shader;
-      if (sh) sh.uniforms.uTime.value = this.elapsed;
+      if (sh) sh.uniforms.uTime.value = this.reducedMotion ? 0 : this.elapsed; // still grass under reduced motion
     }
     // gentle sprite bob
     this.player.material.rotation = 0;
@@ -874,7 +876,7 @@ export class Overworld {
 
   private triggerEncounter() {
     const speciesId = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
-    const level = wildLevel(this.partyTopLevel(), Math.random);
+    const level = wildLevel(this.partyTopLevel(), Math.random, this.gentleWilds());
     this.active = false;
     this.onEncounter?.({ speciesId, level });
   }
@@ -909,12 +911,14 @@ export class Overworld {
   /** Contextual action hint for the HUD, or null when there's nothing to interact with. */
   hint(): string | null {
     if (!this.active || this.inputBlocked()) return null;
+    // Touch players have an Interact button, not an E key.
+    const act = matchMedia("(pointer: coarse)").matches ? "Tap Interact" : "Press E";
     if (this.nearNpc) {
       return this.nearNpc.challenge
-        ? `⚔ Press E to battle ${this.nearNpc.name}`
-        : `Press E to talk to ${this.nearNpc.name}`;
+        ? `⚔ ${act} to battle ${this.nearNpc.name}`
+        : `${act} to talk to ${this.nearNpc.name}`;
     }
-    if (this.nearDoor) return `🚪 Press E to enter ${this.nearDoor.name}`;
+    if (this.nearDoor) return `🚪 ${act} to enter ${this.nearDoor.name}`;
     return null;
   }
 

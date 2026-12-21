@@ -175,7 +175,8 @@ export function gainXp(c: Critter, amount: number): number {
     c.maxHp = fresh.maxHp;
     c.atk = fresh.atk;
     c.def = fresh.def;
-    c.hp = Math.min(c.maxHp, c.hp + Math.max(0, hpGain));
+    // A fainted critter stays fainted: levelling up is not a revive.
+    c.hp = c.hp <= 0 ? 0 : Math.min(c.maxHp, c.hp + Math.max(0, hpGain));
   }
   if (c.level >= 100) c.xp = 0;
   return gained;
