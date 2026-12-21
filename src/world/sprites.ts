@@ -20,6 +20,8 @@ function spriteFrom(url: string, fallback: HTMLCanvasElement, worldHeight: numbe
   const mat = new THREE.SpriteMaterial({
     map: tuneTexture(new THREE.CanvasTexture(fallback)),
     transparent: true,
+    // discard see-through pixels so they write no depth and cannot hide water behind the sprite
+    alphaTest: 0.35,
   });
   loader.load(
     url,
@@ -45,7 +47,11 @@ export function makePlayerSprite(worldHeight = 2.3): THREE.Sprite {
   return spriteFrom(`/sprites/player.png`, playerCanvas(), worldHeight);
 }
 
-export function makeNpcSprite(shirt: string, worldHeight = 2.1): THREE.Sprite {
+export function makeNpcSprite(sprite: string, shirt: string, worldHeight = 2.3): THREE.Sprite {
+  return spriteFrom(`/sprites/${sprite}.png`, npcCanvas(shirt), worldHeight);
+}
+
+function npcCanvas(shirt: string): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = S;
   c.height = S;
@@ -75,12 +81,7 @@ export function makeNpcSprite(shirt: string, worldHeight = 2.1): THREE.Sprite {
   g.arc(cx - 5, 41, 2, 0, Math.PI * 2);
   g.arc(cx + 5, 41, 2, 0, Math.PI * 2);
   g.fill();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  sprite.scale.set(worldHeight, worldHeight, 1);
-  return sprite;
+  return c;
 }
 
 // ---- procedural fallbacks (used only if a PNG is missing) ----

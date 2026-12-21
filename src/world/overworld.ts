@@ -24,7 +24,8 @@ export interface Npc {
   lines: string[];
   x: number;
   z: number;
-  shirt: string;
+  sprite: string; // file in /public/sprites, without .png
+  shirt: string; // fallback colour if the sprite fails to load
   challenge?: { party: Array<{ id: string; level: number }>; winLine: string };
   // A Warden guards a route with an enforced trial; beating them earns a Crest.
   warden?: { crest: Element; trial: string; restrict: { noSwitch?: boolean; noItems?: boolean } };
@@ -36,6 +37,7 @@ const HEALER = { x: -10, z: 5, r: 2.6 };
 const NPCS: Npc[] = [
   {
     name: "Prof. Hollis",
+    sprite: "npc-hollis",
     shirt: "#5b8fd8",
     x: -4,
     z: 3,
@@ -48,6 +50,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Maple",
+    sprite: "npc-maple",
     shirt: "#e0b45b",
     x: 5,
     z: 5,
@@ -58,6 +61,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Finn",
+    sprite: "npc-finn",
     shirt: "#4cc95a",
     x: 12,
     z: -6,
@@ -65,6 +69,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Ranger Bex",
+    sprite: "npc-bex",
     shirt: "#c0392b",
     x: 4,
     z: -6,
@@ -79,6 +84,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Keeper Pyra",
+    sprite: "npc-pyra",
     shirt: "#ff7a3c",
     x: -14,
     z: -12,
@@ -99,6 +105,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Keeper Marlow",
+    sprite: "npc-marlow",
     shirt: "#3ca7ff",
     x: 16,
     z: 8,
@@ -119,6 +126,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Keeper Fern",
+    sprite: "npc-fern",
     shirt: "#4cc95a",
     x: -14,
     z: 14,
@@ -139,6 +147,7 @@ const NPCS: Npc[] = [
   },
   {
     name: "Sol, the Waking Dreamer",
+    sprite: "npc-sol",
     shirt: "#ffd23a",
     x: 0,
     z: -16,
@@ -361,8 +370,8 @@ export class Overworld {
 
   private buildNpcs() {
     for (const npc of NPCS) {
-      const s = makeNpcSprite(npc.shirt);
-      s.position.set(npc.x, 1.05, npc.z);
+      const s = makeNpcSprite(npc.sprite, npc.shirt);
+      s.position.set(npc.x, 1.15, npc.z);
       this.scene.add(s);
       this.npcSprites.push(s);
     }

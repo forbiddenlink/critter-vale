@@ -1237,7 +1237,7 @@ body:has(.title) .game-tools, body:has(.battle, .dex, .interior, .summon, .dialo
 .hpbar { height: 6px; width: 200px; background: #e7b3a8; margin: 10px 0 4px; display: block; }
 .foe .hpbar { float: none; margin-left: auto; }
 .hpbar span { background: var(--leaf); }
-.hp-number { font: 11px ui-monospace, monospace; color: var(--forest); clear: both; }
+.hp-number { font: 12px ui-monospace, monospace; color: var(--paper-light); text-shadow: 0 1px 2px #000a; clear: both; }
 .mon-wrap, .mon { width: clamp(160px, 24vh, 270px); height: clamp(160px, 24vh, 270px); }
 .log { background: var(--paper); color: var(--forest); border-top: 1px solid var(--line); font: 20px/1.5 var(--font-display); padding: 18px max(24px, calc((100% - 1000px) / 2)); min-height: 66px; }
 .actions { grid-template-columns: 2fr 1fr; background: var(--paper); gap: 16px; padding: 0 max(24px, calc((100% - 1000px) / 2)) max(24px, env(safe-area-inset-bottom)); }

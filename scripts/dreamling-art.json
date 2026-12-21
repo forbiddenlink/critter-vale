@@ -1,0 +1,143 @@
+{
+  "style": "Original character art for a cozy night-time creature game called Dreamkeepers. The creatures are dreamlings: living paper-lantern spirits. Bodies are folded washi paper and tissue paper with visible creases and soft paper texture, warm light glowing from inside so the paper is glowing, thin hand-inked brush outlines, small embroidered thread accents, two simple glowing dot eyes, tiny or no mouth. Storybook gouache meets paper craft, soft rim light, gentle and a little sleepy. Simple bold silhouette readable at 64 pixels. Full body, centered, three-quarter view, the whole character fits inside the frame with margin.",
+  "palette": {
+    "Ember": "Dawn sky palette: amber, honey gold, peach, warm cream paper, glow color #f2a93b.",
+    "Leaf": "Dusk sky palette: lavender, violet, plum, dusty rose paper, glow color #a77cf2.",
+    "Aqua": "Deep sky palette: teal, ink blue, sea-glass, pale moon paper, glow color #2fb3c9."
+  },
+  "species": [
+    {
+      "id": "emberpup",
+      "type": "Ember",
+      "brief": "Lumkit, a small first-stage dreamling: a kitten made from a round folded paper lantern, triangle paper ears, a candle-flame tuft at the tail tip, amber light glowing from its round belly."
+    },
+    {
+      "id": "emberwulf",
+      "type": "Ember",
+      "brief": "Aurelynx, the evolved form of Lumkit: a tall elegant lynx built from stacked amber paper lanterns, a sunrise halo ruff of folded paper rays around its neck, tufted ears, proud calm pose."
+    },
+    {
+      "id": "tadmite",
+      "type": "Aqua",
+      "brief": "Murmlet, a tiny first-stage dreamling: a round tadpole shaped like a tissue-paper bell with a little hanging wind-chime tail, faint ripple rings of light around it, humming."
+    },
+    {
+      "id": "torretoad",
+      "type": "Aqua",
+      "brief": "Abyssong, the evolved form of Murmlet: a large calm toad-like deep-sea bell creature, paper body with round porthole windows of light, ribbons of song drifting from its throat."
+    },
+    {
+      "id": "leaflet",
+      "type": "Leaf",
+      "brief": "Hushling, a small first-stage dreamling: a sleepy owlet made from a folded violet paper seed pod with a drooping leaf hood, one wing raised to its face in a shush pose."
+    },
+    {
+      "id": "thornmaw",
+      "type": "Leaf",
+      "brief": "Vesperhorn, the evolved form of Hushling: a stag-like night spirit with antlers of folded violet paper branches hung with tiny star lanterns, long flowing paper mane."
+    },
+    {
+      "id": "mothbit",
+      "type": "Leaf",
+      "brief": "Dozemoth: a soft round moth with a pillow-shaped body, pale violet paper wings printed with crescent moons, heavy sleepy eyelids, little feather antennae."
+    },
+    {
+      "id": "cindershrew",
+      "type": "Ember",
+      "brief": "Peeplight: a tiny shrew-like firefly spark peeking out of a folded paper cup, its glowing amber lantern tail lighting the cup from inside, curious."
+    },
+    {
+      "id": "brinefin",
+      "type": "Aqua",
+      "brief": "Driftfin: a fish folded like an origami paper boat, a sail for a dorsal fin, sea-glass blue paper with small light portholes, drifting."
+    },
+    {
+      "id": "scorchick",
+      "type": "Ember",
+      "brief": "Sunpip, a small first-stage dreamling: a round chick made from a folded paper sun, a crest of short paper rays, stubby wings, warm glow."
+    },
+    {
+      "id": "pyrewing",
+      "type": "Ember",
+      "brief": "Zenithawk, the evolved form of Sunpip: a hawk mid-glide with wings of long origami sun rays, a bright noon-gold lantern heart, sharp but kind eyes."
+    },
+    {
+      "id": "ripplet",
+      "type": "Aqua",
+      "brief": "Glintfry, a tiny first-stage dreamling: a minnow made of folded foil paper with one pinprick light on its nose, a small trail of bubbles of light."
+    },
+    {
+      "id": "coralux",
+      "type": "Aqua",
+      "brief": "Lanternray, the evolved form of Glintfry: a manta ray of translucent teal paper with a hanging lantern lure and glowing constellation spots across its wings."
+    },
+    {
+      "id": "sproutle",
+      "type": "Leaf",
+      "brief": "Snoozle, a small first-stage dreamling: a sleeping sprout bulb wearing a striped paper nightcap, a tiny leaf on top, little paper Z shapes floating above."
+    },
+    {
+      "id": "bramblor",
+      "type": "Leaf",
+      "brief": "Slumberoot, the evolved form of Snoozle: a gentle walking tree-stump spirit, roots stitched like a quilt, a hollow glowing with violet light, small mushroom lanterns on its back."
+    }
+  ],
+  "people": {
+    "style": "Original character art for a cozy night-time creature game called Dreamkeepers. Storybook gouache meets paper craft, thin hand-inked brush outlines, soft rim light. Full body standing, centered, three-quarter view, the whole figure fits in frame with margin. Transparent background, no ground shadow, no scenery, no text. Not anime, no big shiny eyes, no modern clothes.",
+    "list": [
+      {
+        "id": "player",
+        "brief": "The Dreamkeeper, a young traveler in a long deep-indigo hooded cloak stitched with small stars, face softly lit and partly shaded by the hood, holding a staff with a glowing paper dream-lantern hanging from it, cloth wraps on the feet."
+      },
+      {
+        "id": "keeper-dawn",
+        "brief": "Keeper Pyra, a confident young woman in an amber and cream layered robe with a sun-ray collar, a small paper sun lantern at her hip."
+      },
+      {
+        "id": "keeper-dusk",
+        "brief": "Keeper Fern, a calm older gardener in a violet robe with a leaf-pattern shawl, holding a crescent-moon lantern."
+      },
+      {
+        "id": "keeper-deep",
+        "brief": "Keeper Marlow, a tall bearded sailor-keeper in a teal oilskin robe with a bell lantern on a chain."
+      },
+      {
+        "id": "sol",
+        "brief": "Sol, the Waking Dreamer, a serene figure in white and gold robes with a halo of floating paper lanterns, eyes half closed."
+      },
+      {
+        "id": "villager",
+        "brief": "A friendly village elder in a patched earth-brown robe and soft knit cap, carrying a basket of paper lanterns."
+      }
+    ],
+    "cast": {
+      "player": "indigo star-stitched hooded cloak, cream scarf, staff with a folded paper lantern, leg wraps",
+      "npc-pyra": "Keeper of Dawn: orange and gold layered paper robes, braided red hair, small lantern",
+      "npc-fern": "Keeper of Dusk: grey-haired herbalist in plum robes, crescent-moon lantern on a staff",
+      "npc-marlow": "Keeper of the Deep: bearded sailor in a teal star-stitched coat, ship lantern",
+      "npc-sol": "Sol, the Waking Dreamer: pale robed figure with a halo of floating lanterns",
+      "npc-hollis": "village elder with a patchwork coat and a basket of glowing lantern buds",
+      "npc-maple": "village girl, honey pigtails, mustard quilted tunic, round amber lantern",
+      "npc-finn": "pond boy, moss fishing smock, reed hat, bamboo pole with a teal lantern on the line",
+      "npc-bex": "Ranger Bex, auburn bob, rust trail cape, satchel, walking stick lantern"
+    }
+  },
+  "generator": {
+    "tool": "Spiral, provider fal, model openai/gpt-image-2.5/flare/edit",
+    "settings": {
+      "background": "transparent",
+      "quality": "high",
+      "image_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "output_format": "png"
+    },
+    "references": {
+      "dreamlings": "public/sprites/emberpup.png (Lumkit) is the style anchor for every other dreamling",
+      "people": "public/sprites/player.png plus emberpup.png anchor every NPC"
+    },
+    "anchor_rule": "Use the reference image ONLY for material and rendering style (washi paper lantern construction, thin ink outlines, stitched seams, glowing dot eyes, painted inner glow). Do NOT copy the kitten's anatomy: no cat ears, no cat face, no cat mouth, no flame tail. Without this line the model copies the anchor's body onto unrelated creatures.",
+    "postprocess": "crop to alpha bounds, pad, sit on a shared ground line, resize to 512x512 (title cards 440x440 webp). scripts/install-art.py <art dir> public/sprites (uv run --with pillow python -I)."
+  }
+}
