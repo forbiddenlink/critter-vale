@@ -14,9 +14,11 @@ import { GuardUnavailableError, RUN_ID, sameOrigin, selectGuard } from "./_guard
 
 const BASE = "https://api.spiral.ai";
 const PENDING = new Set(["queued", "running"]);
-// Image gen via fal's hosted gpt-image-2; background removal via wavespeed (flat $0.0052/run,
-// cheaper than fal BEN v2 at $0.0325/MP, takes an image URL and returns a cutout).
-const GEN = { provider: "fal", model: "openai/gpt-image-2" };
+// Image gen via fal's hosted GPT Image 2.5 Flare: same inputs as gpt-image-2 (retired
+// 2027-02-10), about $0.069 per square HD image at high quality instead of $0.274, and ~35s
+// instead of ~140s. Background removal via wavespeed (flat $0.0052/run, cheaper than fal BEN v2
+// at $0.0325/MP, takes an image URL and returns a cutout).
+const GEN = { provider: "fal", model: "openai/gpt-image-2.5/flare/text-to-image" };
 const BG = { provider: "wavespeed", model: "wavespeed-ai/image-background-remover" };
 const ELEMENTS = new Set(["Ember", "Aqua", "Leaf"]);
 
