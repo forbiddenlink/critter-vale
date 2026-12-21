@@ -1,5 +1,6 @@
-// Critter-Dex: a collection screen over all species, showing caught / seen / unknown.
+// Dreambook (formerly Critter-Dex): a collection screen over all species, showing caught / seen / unknown.
 import { SPECIES } from "../game/critters";
+import { elementLabel } from "../game/dream";
 import { spriteUrl } from "../game/customSpecies";
 import { buildDexRows, sortDexRows, type DexSortDir, type DexSortKey } from "./dexTable";
 
@@ -59,15 +60,15 @@ export function openDex(seen: Set<string>, caught: Set<string>) {
   root.innerHTML = `
     <div class="dex-panel">
       <div class="dex-head">
-        <h2>Critter-Dex</h2>
+        <h2>Dreambook</h2>
         <span class="dex-count">${caught.size} / ${total} caught</span>
         <button class="dex-close" aria-label="Close">✕</button>
       </div>
-      <p class="dex-sub">Your field notes on the Vale's wild company. New discoveries begin in the tall grass.</p>
+      <p class="dex-sub">Every dreamling the Wellspring has dreamed. New pages begin in the tall grass.</p>
       <div class="dex-tools">
-        <label>Find a critter<input class="dex-search" type="search" placeholder="Search discovered critters" autocomplete="off"></label>
-        <label>Collection<select class="dex-state"><option value="all">All discoveries</option><option value="caught">Caught</option><option value="seen">Seen, not caught</option><option value="unknown">Undiscovered</option></select></label>
-        <label>Element<select class="dex-element"><option value="all">All elements</option><option>Ember</option><option>Aqua</option><option>Leaf</option></select></label>
+        <label>Find a dreamling<input class="dex-search" type="search" placeholder="Search discovered dreamlings" autocomplete="off"></label>
+        <label>Collection<select class="dex-state"><option value="all">All discoveries</option><option value="caught">Befriended</option><option value="seen">Seen, not befriended</option><option value="unknown">Undiscovered</option></select></label>
+        <label>Type<select class="dex-element"><option value="all">All types</option><option value="Ember">Dawn</option><option value="Leaf">Dusk</option><option value="Aqua">Deep</option></select></label>
       </div>
       <div class="dex-views" role="group" aria-label="Collection view">
         <button type="button" class="dex-view" data-view="grid" aria-pressed="true">Grid</button>
@@ -90,7 +91,7 @@ export function openDex(seen: Set<string>, caught: Set<string>) {
   let sortKey: DexSortKey = "no";
   let sortDir: DexSortDir = "asc";
   const COLUMNS: { key: DexSortKey; label: string }[] = [
-    { key: "no", label: "No." }, { key: "name", label: "Name" }, { key: "element", label: "Element" },
+    { key: "no", label: "No." }, { key: "name", label: "Name" }, { key: "element", label: "Type" },
     { key: "hp", label: "HP" }, { key: "atk", label: "ATK" }, { key: "def", label: "DEF" },
   ];
   const renderTable = (ids: string[]): void => {
@@ -104,9 +105,9 @@ export function openDex(seen: Set<string>, caught: Set<string>) {
     const body = data.map((r) => `<tr class="dex-row ${r.state}">
       <th scope="row">${String(r.no).padStart(3, "0")}</th>
       <td>${r.name === null ? "Undiscovered" : r.name}</td>
-      <td>${cell(r.element)}</td><td>${cell(r.hp)}</td><td>${cell(r.atk)}</td><td>${cell(r.def)}</td>
+      <td>${cell(r.element ? elementLabel(r.element) : null)}</td><td>${cell(r.hp)}</td><td>${cell(r.atk)}</td><td>${cell(r.def)}</td>
       <td>${r.state === "caught" ? "Caught" : r.state === "seen" ? "Seen" : "Unknown"}</td></tr>`).join("");
-    tableWrap.innerHTML = `<table class="dex-table"><caption class="sr-only">Critter-Dex field notes. Sort with the column header buttons.</caption><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    tableWrap.innerHTML = `<table class="dex-table"><caption class="sr-only">Dreambook pages. Sort with the column header buttons.</caption><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
   };
   const renderGrid = (): void => {
     const query = search.value.trim().toLowerCase();
@@ -125,10 +126,10 @@ export function openDex(seen: Set<string>, caught: Set<string>) {
       const state = isCaught ? "caught" : isSeen ? "seen" : "unknown";
       const evolution = isCaught && species.evolvesTo ? `<div class="dex-evolution">Evolves at Lv ${species.evolvesAt}</div>` : "";
       return `<article class="dex-cell ${state}${isCaught ? " holo" : ""}" style="--c:${species.color}">
-        <span class="dex-index">NO. ${String(order.indexOf(id) + 1).padStart(3, "0")} <span>${isCaught ? "Caught" : isSeen ? "Seen" : "Unknown"}</span></span>
+        <span class="dex-index">NO. ${String(order.indexOf(id) + 1).padStart(3, "0")} <span>${isCaught ? "Befriended" : isSeen ? "Seen" : "Unknown"}</span></span>
         ${isSeen ? `<img src="${spriteUrl(id)}" alt="" width="110" height="110" loading="lazy">` : `<div class="dex-q" aria-hidden="true">?</div>`}
         <h3 class="dex-name">${isSeen ? species.name : "Undiscovered"}</h3>
-        <div class="dex-el">${isCaught ? species.element : isSeen ? "Encountered in the Vale" : "A new friend awaits"}</div>
+        <div class="dex-el">${isCaught ? elementLabel(species.element) : isSeen ? "Glimpsed in the Vale" : "A new friend awaits"}</div>
         ${isCaught ? `<div class="dex-stats">HP ${species.baseHp} · ATK ${species.baseAtk} · DEF ${species.baseDef}</div>` : ""}${evolution}
       </article>`;
     }).join("");

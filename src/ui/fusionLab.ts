@@ -64,12 +64,12 @@ export function openFusionLab(ctx: FusionCtx) {
             })
             .join("")}
         </div>
-        <p class="fusion-selection" role="status">${sel.length} / 2 parents selected · Cost: ${ctx.cost} Sprigs</p>
+        <p class="fusion-selection" role="status">${sel.length} / 2 parents selected · Cost: ${ctx.cost} Motes</p>
         <div class="summon-actions">
           <button class="summon-go" data-act="fuse"${canFuse ? "" : " disabled"}>Fuse 🌱${ctx.cost}</button>
         </div>
         <p class="summon-note">${
-          ctx.wallet.balance() < ctx.cost ? "Not enough Sprigs." : "Parent A's element and quirk carry into the hybrid."
+          ctx.wallet.balance() < ctx.cost ? "Not enough Motes." : "Parent A's element and quirk carry into the hybrid."
         }</p>
       </div>`;
     root.querySelector(".summon-close")!.addEventListener("click", close);
@@ -160,7 +160,7 @@ export function openFusionLab(ctx: FusionCtx) {
       stopStatus();
       if (!cancelled) {
         ctx.wallet.refund(ctx.cost);
-        renderError((err as Error).message === "timed out" ? "That took too long. Your Sprigs were returned." : "The fusion fizzled. Your Sprigs were returned.");
+        renderError((err as Error).message === "timed out" ? "That took too long. Your Motes were returned." : "The fusion fizzled. Your Motes were returned.");
       }
     }
   }

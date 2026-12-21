@@ -12,11 +12,11 @@ describe("buildSummary", () => {
     expect(s).toContain("just starting");
   });
   it("handles one critter", () => {
-    expect(buildSummary(mk(1))).toBe("My Critter Vale team (1 critter): Emberpup Lv 5. Build yours: https://critter-vale.vercel.app");
+    expect(buildSummary(mk(1))).toBe("My Critter Vale team (1 dreamling): Emberpup Lv 5. Build yours: https://critter-vale.vercel.app");
   });
   it("lists six critters in order", () => {
     const s = buildSummary(mk(6));
-    expect(s).toContain("(6 critters)");
+    expect(s).toContain("(6 dreamlings)");
     expect(s).toContain("Emberpup Lv 5, Emberpup Lv 6");
     expect(s).toContain("Emberpup Lv 10.");
   });

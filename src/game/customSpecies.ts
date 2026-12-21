@@ -69,10 +69,10 @@ export interface CustomSpecies {
 }
 
 const ELEMENT_PALETTE: Record<Element, { color: string; accent: string }> = {
-  Ember: { color: "#ff7a3c", accent: "#ffd24a" },
-  Aqua: { color: "#3ca7ff", accent: "#bfeaff" },
-  Leaf: { color: "#4cc95a", accent: "#d4f7a0" },
-  Normal: { color: "#b8b8c0", accent: "#e8e8ee" },
+  Ember: { color: "#f2a93b", accent: "#ffe2a6" },
+  Aqua: { color: "#2fb3c9", accent: "#bff1f7" },
+  Leaf: { color: "#a77cf2", accent: "#e3d4ff" },
+  Normal: { color: "#c9b8a6", accent: "#efe6dc" },
 };
 
 /** A url-safe, unique-ish id from the chosen name. */
@@ -92,11 +92,11 @@ export function rollCustom(id: string, name: string, element: Element, imageUrl:
   const r = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
   const pal = ELEMENT_PALETTE[element];
   const stab: Move = {
-    name: element === "Ember" ? "Ember Burst" : element === "Aqua" ? "Aqua Burst" : "Leaf Burst",
+    name: element === "Ember" ? "Dawn Burst" : element === "Aqua" ? "Deep Burst" : "Dusk Burst",
     power: 30,
     element,
   };
-  const filler: Move = { name: "Tackle", power: 24, element: "Normal" };
+  const filler: Move = { name: "Nuzzle", power: 24, element: "Normal" };
   return {
     id,
     name,
@@ -129,11 +129,11 @@ export function fuseSpecies(a: Critter, b: Critter, imageUrl: string): CustomSpe
   const blend = (x: number, y: number) => Math.max(1, Math.round(((x + y) / 2) * 1.1));
   const name = fuseName(a.species.name, b.species.name);
   const stab: Move = {
-    name: element === "Ember" ? "Ember Burst" : element === "Aqua" ? "Aqua Burst" : "Leaf Burst",
+    name: element === "Ember" ? "Dawn Burst" : element === "Aqua" ? "Deep Burst" : "Dusk Burst",
     power: 32,
     element,
   };
-  const filler: Move = { name: "Tackle", power: 24, element: "Normal" };
+  const filler: Move = { name: "Nuzzle", power: 24, element: "Normal" };
   return {
     id: customId(name),
     name,

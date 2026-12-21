@@ -13,6 +13,7 @@ import { makeCritter, xpToNext } from "./game/battle";
 import type { Critter } from "./game/battle";
 import { SPECIES, STARTERS } from "./game/critters";
 import type { Element } from "./game/critters";
+import { elementLabel, skyPhase, ELEMENT_COLOR } from "./game/dream";
 import { runBattle } from "./ui/battleUI";
 import { openDex } from "./ui/dex";
 import { mountTrailMap, beatsOf } from "./ui/trailMap";
@@ -126,7 +127,7 @@ const customOwned: CustomSpecies[] = []; // summoned critters (persisted + re-re
 let sprigs = 0; // currency
 const bag: Bag = {}; // item inventory
 const crests = new Set<Element>(); // Warden crests earned (Ember/Aqua/Leaf)
-let isChampion = false; // beat Champion Sol
+let isChampion = false; // woke Sol, the Waking Dreamer
 
 function syncDex() {
   for (const m of team) {
@@ -185,16 +186,27 @@ mute.addEventListener("click", () => {
 });
 document.body.appendChild(mute);
 installUiSounds();
+function skyText(): string {
+  const { phase, msLeft } = skyPhase();
+  const min = Math.max(1, Math.ceil(msLeft / 60000));
+  return `<i style="--c:${ELEMENT_COLOR[phase]}"></i>${elementLabel(phase)} sky <small>· ${elementLabel(phase)} moves +25% · ${min} min left</small>`;
+}
+// The sky turns on the wall clock, so refresh its line without redrawing the whole HUD.
+setInterval(() => {
+  const el = document.querySelector(".hud-sky");
+  if (el) el.innerHTML = skyText();
+}, 10000);
 function drawHud() {
   if (!team.length) return;
-  const objective = isChampion ? "Champion of the Vale. Keep discovering." : crests.size === 3 ? "Challenge Champion Sol at the Wellspring." : caughtIds.size < 2 ? "Find your next partner in the tall grass." : `Earn the Warden crests · ${crests.size} / 3`;
+  const objective = isChampion ? "Dreamkeeper of the Vale. Keep exploring the dream." : crests.size === 3 ? "Wake Sol, the Waking Dreamer, at the Wellspring." : caughtIds.size < 2 ? "Hum with a wild dreamling in the tall grass." : `Calm the three shrines' Nightmares · ${crests.size} / 3`;
   const leadIndex = team.findIndex((m) => m.hp > 0);
   hud.innerHTML = `<div class="hud-heading"><strong>Critter Vale<span aria-hidden="true">✳</span></strong><span class="hud-location">SPROUT HOLLOW</span></div>
-    <div class="hud-resources"><span>${sprigs} <small>Sprigs</small></span><span>${caughtIds.size} <small>caught</small></span><span>${crests.size}/3 <small>crests</small></span></div>
+    <div class="hud-resources"><span>${sprigs} <small>Motes</small></span><span>${caughtIds.size} <small>befriended</small></span><span>${crests.size}/3 <small>crests</small></span></div>
+    <p class="hud-sky" aria-live="off">${skyText()}</p>
     <div class="hud-party-title">YOUR TEAM <span>${team.length} / ${MAX_TEAM}</span></div>
-    <div class="hud-party" role="region" aria-label="Your party" tabindex="0">${team.map((m, index) => `<div class="hud-critter"><img src="${spriteUrl(m.species.id)}" alt="" width="42" height="42"><div><span>${m.species.name}<small>Lv ${m.level}</small></span><div class="hud-hp" role="meter" aria-label="${m.species.name} HP" aria-valuemin="0" aria-valuemax="${m.maxHp}" aria-valuenow="${m.hp}"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div><p class="party-trait">${m.species.element} · ${quirkDef(m.quirk).name}</p><p class="party-xp">${m.level >= 100 ? "Max level" : `${m.xp} / ${xpToNext(m.level)} XP to Lv ${m.level + 1}`}</p></div><small>${m.hp}/${m.maxHp}</small><button class="party-lead" data-index="${index}" aria-label="${index === leadIndex ? `${m.species.name} leads your next battle` : `Make ${m.species.name} your lead critter`}"${index === leadIndex || m.hp <= 0 ? " disabled" : ""}>${index === leadIndex ? "Leading" : m.hp <= 0 ? "Fainted" : "Lead"}</button><button class="party-share" data-index="${index}" aria-label="Share a card link for ${m.species.name}">Share card</button></div>`).join("")}</div>
+    <div class="hud-party" role="region" aria-label="Your party" tabindex="0">${team.map((m, index) => `<div class="hud-critter"><img src="${spriteUrl(m.species.id)}" alt="" width="42" height="42"><div><span>${m.species.name}<small>Lv ${m.level}</small></span><div class="hud-hp" role="meter" aria-label="${m.species.name} HP" aria-valuemin="0" aria-valuemax="${m.maxHp}" aria-valuenow="${m.hp}"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div><p class="party-trait">${elementLabel(m.species.element)} · ${quirkDef(m.quirk).name}</p><p class="party-xp">${m.level >= 100 ? "Max level" : `${m.xp} / ${xpToNext(m.level)} XP to Lv ${m.level + 1}`}</p></div><small>${m.hp}/${m.maxHp}</small><button class="party-lead" data-index="${index}" aria-label="${index === leadIndex ? `${m.species.name} leads your next battle` : `Make ${m.species.name} your lead dreamling`}"${index === leadIndex || m.hp <= 0 ? " disabled" : ""}>${index === leadIndex ? "Leading" : m.hp <= 0 ? "Asleep" : "Lead"}</button><button class="party-share" data-index="${index}" aria-label="Share a card link for ${m.species.name}">Share card</button></div>`).join("")}</div>
     <div class="hud-objective"><span class="eyebrow">NEXT IN YOUR JOURNAL</span><p>${objective}</p></div>
-    <details class="hud-notes"><summary>Trail notes &amp; controls</summary><p>Caught: ${caught.length ? caught.join(", ") : "none yet"}</p><small>WASD / arrows · grass = wild critters · E talk/enter · green pad heals · C = Dex</small><p>Ember ${crests.has("Ember") ? "✓" : "no"} · Aqua ${crests.has("Aqua") ? "✓" : "no"} · Leaf ${crests.has("Leaf") ? "✓" : "no"}</p></details>`;
+    <details class="hud-notes"><summary>Trail notes &amp; controls</summary><p>Befriended: ${caught.length ? caught.join(", ") : "none yet"}</p><small>WASD / arrows · grass = wild dreamlings · E talk/enter · green pad heals · C = Dreambook</small><p>${(["Ember", "Leaf", "Aqua"] as Element[]).map((c) => `${elementLabel(c)} ${crests.has(c) ? "✓" : "no"}`).join(" · ")}</p></details>`;
 }
 
 function persist() {
@@ -230,10 +242,10 @@ world.onEncounter = ({ speciesId, level }) => {
       if (outcome === "won" || outcome === "caught") {
         const reward = battleReward(level, false);
         sprigs += reward;
-        showToast(`🌱 +${reward} Sprigs`);
+        showToast(`✨ +${reward} Motes`);
       }
       if (outcome === "caught" && w) {
-        if (team.length < MAX_TEAM) team.push(w); // caught critter joins the party
+        if (team.length < MAX_TEAM) team.push(w); // befriended dreamling joins the party
         if (!caught.includes(w.species.name)) caught.push(w.species.name);
         caughtIds.add(w.species.id);
       }
@@ -248,6 +260,40 @@ world.onEncounter = ({ speciesId, level }) => {
 
 // trainer battles
 const beatenTrainers = new Set<string>();
+
+/** Nightmare fights are hard: show their levels against your team and let the player choose when. */
+function confirmNightmare(npc: Npc) {
+  const levels = npc.challenge!.party.map((p) => p.level);
+  const lo = Math.min(...levels);
+  const hi = Math.max(...levels);
+  const best = Math.max(...team.map((m) => m.level));
+  const ready = best >= lo;
+  const box = document.createElement("div");
+  box.className = "dialog confirm-nightmare";
+  box.innerHTML = `<div class="dialog-box" role="alertdialog" aria-labelledby="cnTitle">
+    <div class="dialog-name" id="cnTitle"></div>
+    <p>${npc.challenge!.party.length} Nightmares, Lv${lo === hi ? lo : `${lo}-${hi}`}. Your strongest dreamling is Lv${best}.</p>
+    <p class="confirm-hint">${ready ? "You look ready. Weaken each Nightmare, then calm it with a hum." : "Train in the tall grass first, or go now and hum well."}</p>
+    <div class="confirm-actions"><button type="button" data-go="1">Help now</button><button type="button" data-go="">Later</button></div>
+  </div>`;
+  box.querySelector("#cnTitle")!.textContent = `Calm ${npc.name}'s dream?`;
+  document.body.appendChild(box);
+  box.querySelector<HTMLButtonElement>("button")!.focus();
+  const close = (go: boolean) => {
+    box.remove();
+    window.removeEventListener("keydown", onKey, true);
+    if (go) startTrainer(npc);
+    else world.resume();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close(false);
+    }
+  };
+  window.addEventListener("keydown", onKey, true);
+  box.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => close(!!b.dataset.go)));
+}
 function startTrainer(npc: Npc) {
   if (!npc.challenge) return;
   const foeParty = npc.challenge.party.map((p) => makeCritter(p.id, p.level));
@@ -268,12 +314,12 @@ function startTrainer(npc: Npc) {
         sprigs += reward;
         if (npc.warden) {
           crests.add(npc.warden.crest);
-          showToast(`🏅 You earned the ${npc.warden.crest} Crest! +${reward} Sprigs`);
+          showToast(`🏅 You earned the ${elementLabel(npc.warden.crest)} Crest! +${reward} Motes`);
         } else if (npc.champion) {
           isChampion = true;
           championWin = true;
         } else {
-          showToast(`🏅 ${npc.challenge!.winLine} +${reward} Sprigs`);
+          showToast(`🏅 ${npc.challenge!.winLine} +${reward} Motes`);
         }
       }
       syncDex();
@@ -282,7 +328,7 @@ function startTrainer(npc: Npc) {
       if (championWin) showVictory();
       else world.resume();
     },
-    { trainerName: npc.name, bag, restrict: npc.warden?.restrict }
+    { trainerName: npc.name, bag, restrict: npc.warden?.restrict, nightmare: !!(npc.warden || npc.champion) }
   );
 }
 
@@ -295,15 +341,17 @@ world.onInteract = (npc) => {
   // The Champion is sealed until you hold all three Crests.
   const gated = !!npc.champion && crests.size < 3;
   const lines = gated
-    ? ["The path to the Wellspring is sealed.", "Return when you hold all three Crests: Ember, Aqua, and Leaf."]
+    ? ["The path to the Wellspring is sealed by a dream too deep to enter.", "Return when you carry all three Crests: Dawn, Dusk, and Deep."]
     : npc.lines;
   const render = () => {
     const how = matchMedia("(pointer: coarse)").matches ? "tap" : "E / space / click";
     d.innerHTML = `<div class="dialog-box"><div class="dialog-name">${npc.name}</div><p>${lines[i]}</p><div class="dialog-cont">Continue → ${how}${i < lines.length - 1 ? "" : " to close"}</div></div>`;
   };
   const afterDialog = () => {
-    if (!gated && npc.challenge && !beatenTrainers.has(npc.name)) startTrainer(npc);
-    else world.resume();
+    if (!gated && npc.challenge && !beatenTrainers.has(npc.name)) {
+      if (npc.warden || npc.champion) confirmNightmare(npc);
+      else startTrainer(npc);
+    } else world.resume();
   };
   const close = (engage = false) => {
     d.remove();
@@ -345,7 +393,7 @@ world.onHeal = () => {
   const hurt = team.some((m) => m.hp < m.maxHp);
   team.forEach((m) => (m.hp = m.maxHp));
   if (hurt) {
-    showToast("💚 Your critters are fully healed!");
+    showToast("💚 Your dreamlings are rested and bright!");
     sfx("levelup");
     drawHud();
     persist();
@@ -372,7 +420,7 @@ function openShop() {
       <div class="io-panel shop-panel" style="--c:#e0b45b">
         <span class="eyebrow">SPROUT HOLLOW / PROVISIONS</span>
         <div class="io-head"><h2>Trading Post</h2><span class="shop-sprigs">🌱 ${sprigs}</span><button class="io-close" aria-label="Close">✕</button></div>
-        <p class="shop-help">Stock up for the trail. Win battles to earn more Sprigs.</p>
+        <p class="shop-help">Stock up for the trail. Win battles to gather more Motes.</p>
         <div class="shop-list">
           ${SHOP_ORDER.map((id) => {
             const it = ITEMS[id];
@@ -382,7 +430,7 @@ function openShop() {
               <span class="shop-emoji">${it.emoji}</span>
               <span class="shop-info"><strong>${it.name}</strong><small>${it.desc}</small></span>
               <span class="shop-owned">x${owned}</span>
-              <button class="shop-buy" data-id="${id}" aria-label="Buy ${it.name} for ${it.price} Sprigs"${afford ? "" : " disabled"}>🌱 ${it.price}</button>
+              <button class="shop-buy" data-id="${id}" aria-label="Buy ${it.name} for ${it.price} Motes"${afford ? "" : " disabled"}>✨ ${it.price}</button>
             </div>`;
           }).join("")}
         </div>
@@ -472,7 +520,7 @@ function onSummoned(spec: CustomSpecies) {
   if (joinsParty) team.push(makeCritter(spec.id, 7));
   drawHud();
   persist();
-  showToast(joinsParty ? `${spec.name} joined your party!` : `${spec.name} was kept in your Critter-Dex. Your party is full.`);
+  showToast(joinsParty ? `${spec.name} joined your party!` : `${spec.name} was kept in your Dreambook. Your party is full.`);
   sfx("summon-shimmer");
 }
 
@@ -495,10 +543,10 @@ function showInterior(b: { name: string; kind: "home" | "lab" | "post"; color: n
     body = "Home sweet home. A cozy bed and a warm hearth. Resting here restores your whole team.";
     extra = `<button class="io-btn io-primary" data-act="rest">😴 Rest &amp; Save</button>`;
   } else if (b.kind === "lab") {
-    body = "Prof. Hollis's research lab hums with strange energy. Summon a new critter from the Wellspring, or fuse two of yours into a hybrid.";
-    extra = `<button class="io-btn io-primary" data-act="summon">✨ Summon a Critter</button><button class="io-btn io-primary" data-act="fuse">🌀 Fuse Critters</button>`;
+    body = "Prof. Hollis's research lab hums with strange energy. Coax a new dreamling out of the Wellspring, or blend two of yours into one dream.";
+    extra = `<button class="io-btn io-primary" data-act="summon">✨ Summon a Dreamling</button><button class="io-btn io-primary" data-act="fuse">🌀 Blend Dreamlings</button>`;
   } else {
-    body = 'The Trading Post. Racks of berries and gear line the walls. "Nothing new in stock today, tamer!"';
+    body = 'The Trading Post. Racks of berries and gear line the walls. "Nothing new in stock today, Dreamkeeper!"';
   }
 
   const hex = `#${b.color.toString(16).padStart(6, "0")}`;
@@ -546,8 +594,8 @@ function showFaintScreen(onContinue: () => void) {
   root.innerHTML = `
     <div class="faint-inner">
       <span class="eyebrow">A MOMENT TO REST</span>
-      <h2>Whiteout!</h2>
-      <p>All your critters fainted. You hurry back to Sprout Hollow to recover...</p>
+      <h2>Lantern dimmed</h2>
+      <p>Every dreamling fell asleep. Your lantern carries you back to Sprout Hollow...</p>
       <button class="faint-btn">Continue</button>
     </div>`;
   document.body.appendChild(root);
@@ -573,9 +621,9 @@ function showVictory() {
   root.innerHTML = `
     <div class="victory-inner">
       <div class="victory-crown">👑</div>
-      <span class="eyebrow">THREE CRESTS. A NEW CHAPTER.</span>
-      <h2>Champion of Critter Vale!</h2>
-      <p>You bested Champion Sol and every Warden of the Vale. The Wellspring is yours to explore, endlessly.</p>
+      <span class="eyebrow">THREE CRESTS. THE DREAM SETTLES.</span>
+      <h2>Dreamkeeper of Critter Vale!</h2>
+      <p>You calmed every Nightmare and woke Sol from the deepest dream. The Wellspring dreams gently again, and it's yours to explore.</p>
       <button class="victory-btn">Continue</button>
     </div>`;
   document.body.appendChild(root);
@@ -629,9 +677,9 @@ document.body.appendChild(reset);
 
 const dexBtn = document.createElement("button");
 dexBtn.className = "mute dexbtn";
-dexBtn.textContent = "Critter-Dex";
-dexBtn.title = "Critter-Dex (C)";
-dexBtn.setAttribute("aria-label", "Open Critter-Dex");
+dexBtn.textContent = "Dreambook";
+dexBtn.title = "Dreambook (C)";
+dexBtn.setAttribute("aria-label", "Open Dreambook");
 dexBtn.addEventListener("click", () => openDex(seen, caughtIds));
 document.body.appendChild(dexBtn);
 window.addEventListener("keydown", (e) => {
@@ -721,7 +769,7 @@ function resumeFromSave(s: SaveData) {
 // Trailhead positions on the 800 x 600 trail sheet (see ui/trailMap.ts and the .cycle SVG below).
 const TRAILHEADS: Record<string, { x: number; y: number }> = { Ember: { x: 130, y: 330 }, Leaf: { x: 420, y: 80 }, Aqua: { x: 680, y: 330 } };
 const MAP_TOOLS = `<g class="sym" aria-hidden="true"><path d="M140 170 l26 -38 l26 38 z M153 152 l13 -20"/><path d="M310 520 l22 -30 l22 30 z M332 490 v30"/><path d="M500 512 q22 -26 44 0 M496 512 h52"/></g>`;
-const KEY_ROWS: [string, string][] = [["ember", "Ember trail beats Leaf"], ["leaf", "Leaf trail beats Aqua"], ["aqua", "Aqua trail beats Ember"]];
+const KEY_ROWS: [string, string][] = [["ember", "Dawn outshines Dusk"], ["leaf", "Dusk lulls the Deep"], ["aqua", "The Deep swallows the Dawn"]];
 
 function beginWith(id: string, title: HTMLElement) {
   if (team.length) return;
@@ -744,16 +792,16 @@ function showTitle(notice?: string) {
   title.innerHTML = `
     <div class="title-inner">
       <div class="title-side">
-        <header class="title-masthead"><span class="wordmark" aria-hidden="true">CV</span><span>THE VALE FIELD JOURNAL</span></header>
+        <header class="title-masthead"><span class="wordmark" aria-hidden="true">CV</span><span>A DREAMKEEPER'S JOURNAL</span></header>
         <div class="title-intro">
           <span class="eyebrow">TRAIL SHEET 01 &middot; THE VALE</span>
           <h1>Critter Vale</h1>
-          <p>A curious world. A little wild company. Explore the Vale, raise your team, and find a partner for every adventure.</p>
+          <p>The Wellspring dreams, and its dreams walk the Vale. Carry your lantern, hum with the dreamlings you meet, and calm the Nightmares stirring at the shrines.</p>
         </div>
         ${notice ? `<p class="notice" role="alert">${notice}</p>` : ""}
         <span class="title-scroll-note">Scroll to meet all three partners &darr;</span>
         <section class="map-key" aria-label="Map key">
-          <h2>Choose your first partner</h2>
+          <h2>Choose your first dreamling</h2>
           <ul>${KEY_ROWS.map(([k, t]) => `<li><i class="swatch ${k}" aria-hidden="true"></i>${t}</li>`).join("")}</ul>
           <p class="hint"><span class="hint-pin">Drag the pin onto a trailhead, or press one, to begin.</span><span class="hint-tap">Press a trailhead to begin.</span></p>
         </section>
@@ -773,14 +821,14 @@ function showTitle(notice?: string) {
         ${STARTERS.map((id, index) => {
           const s = SPECIES[id];
           const strength = beatsOf(s.element) ?? "";
-          const temperament = s.element === "Ember" ? "A spark of possibility." : s.element === "Aqua" ? "Go with the current." : "Room to grow wild.";
+          const temperament = s.element === "Ember" ? "Dreams of first light." : s.element === "Aqua" ? "Dreams of the deep." : "Dreams of dusk.";
           const at = TRAILHEADS[s.element];
-          return `<button class="starter" data-id="${id}" data-el="${s.element}" data-beats="${s.element} beats ${strength}" data-x="${at.x}" data-y="${at.y}" style="--c:${s.color};--x:${(at.x / 8).toFixed(2)}%;--y:${(at.y / 6).toFixed(2)}%">
+          return `<button class="starter" data-id="${id}" data-el="${s.element}" data-beats="${elementLabel(s.element)} beats ${strength ? elementLabel(strength as Element) : ""}" data-x="${at.x}" data-y="${at.y}" style="--c:${s.color};--x:${(at.x / 8).toFixed(2)}%;--y:${(at.y / 6).toFixed(2)}%">
             <span class="specimen-art"><img src="/sprites/${id}-title.webp" width="240" height="240" alt="" fetchpriority="high"></span>
             <span class="specimen-plate">
-              <span class="specimen-index">PARTNER 0${index + 1}<span class="s-el">${s.element}</span></span>
+              <span class="specimen-index">PARTNER 0${index + 1}<span class="s-el">${elementLabel(s.element)}</span></span>
               <span class="specimen-copy"><span class="s-name">${s.name}</span><span class="s-description">${temperament}</span></span>
-              <span class="starter-facts"><span>Strong against ${strength}</span><span>Lv 6</span></span>
+              <span class="starter-facts"><span>Strong against ${strength ? elementLabel(strength as Element) : ""}</span><span>Lv 6</span></span>
               <span class="starter-cta">Begin with ${s.name}<span aria-hidden="true">&rarr;</span></span>
             </span>
           </button>`;

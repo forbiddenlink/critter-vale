@@ -1,6 +1,7 @@
 // Summon Lab: describe a critter, generate it live via /api/summon (which proxies
 // Spiral so the key stays server-side), then add the result to your party.
 import type { Element } from "../game/critters";
+import { ELEMENT_COLOR, elementLabel } from "../game/dream";
 import { customId, rollCustom } from "../game/customSpecies";
 import type { CustomSpecies } from "../game/customSpecies";
 import { generateCritter, type Wallet } from "./summonApi";
@@ -43,14 +44,14 @@ export function openSummonLab(
   const renderForm = () => {
     root.innerHTML = `
       <div class="summon-panel">
-        <div class="summon-head"><h2>Summon Lab</h2><span class="shop-sprigs">🌱 ${wallet.balance()}</span><button class="summon-close" aria-label="Close">✕</button></div>
-        <p class="summon-sub">Describe a critter and choose its element. The lab will bring it to life and add it to your party.</p>
+        <div class="summon-head"><h2>Summon Lab</h2><span class="shop-sprigs">✨ ${wallet.balance()}</span><button class="summon-close" aria-label="Close">✕</button></div>
+        <p class="summon-sub">Describe a dreamling and choose its type. The lab will bring it to life and add it to your party.</p>
         <div class="summon-elements">
           ${ELEMENTS.map(
             (el) =>
               `<button class="summon-el${el === element ? " on" : ""}" data-el="${el}" aria-pressed="${el === element}" style="--c:${
-                el === "Ember" ? "#ff7a3c" : el === "Aqua" ? "#3ca7ff" : "#4cc95a"
-              }">${el}</button>`
+                ELEMENT_COLOR[el]
+              }">${elementLabel(el)}</button>`
           ).join("")}
         </div>
         <label class="summon-field" for="summon-name">Name <span>(optional)</span></label>
@@ -65,8 +66,8 @@ export function openSummonLab(
           partyFull()
             ? "Your party is full (6). Fuse two critters at the Wellspring to make room."
             : wallet.balance() < cost
-              ? "Not enough Sprigs. Win battles to earn more."
-              : "Live AI image generation takes a little while. Sprigs are spent when the summon starts."
+              ? "Not enough Motes. Win battles to gather more."
+              : "Live AI image generation takes a little while. Motes are spent when the summon starts."
         }</p>
       </div>`;
     const nameField = root.querySelector<HTMLInputElement>(".summon-name")!;
@@ -97,7 +98,7 @@ export function openSummonLab(
         <div class="summon-head"><h2>Summoning</h2><button class="summon-close" aria-label="Cancel and close summoning">✕</button></div>
         <div class="summon-loading" role="status">
           <div class="summon-orb" style="--c:${
-            element === "Ember" ? "#ff7a3c" : element === "Aqua" ? "#3ca7ff" : "#4cc95a"
+            ELEMENT_COLOR[element]
           }"></div>
           <p class="summon-status">${STATUS_LINES[0]}</p>
         </div>
@@ -136,7 +137,7 @@ export function openSummonLab(
           </div>
         </div>
         <div class="summon-actions">
-          <button class="summon-go" data-act="add">${partyFull() ? "Keep in Critter-Dex" : "Add to party"}</button>
+          <button class="summon-go" data-act="add">${partyFull() ? "Keep in Dreambook" : "Add to party"}</button>
           <button class="summon-discard" data-act="discard">Discard</button>
         </div>
       </div>`;
@@ -179,7 +180,7 @@ export function openSummonLab(
       // Closing mid-summon keeps the charge: the paid generation still ran.
       if (!cancelled) {
         wallet.refund(cost);
-        renderError((err as Error).message === "timed out" ? "That took too long. Your Sprigs were returned." : "The summoning fizzled. Your Sprigs were returned.");
+        renderError((err as Error).message === "timed out" ? "That took too long. Your Motes were returned." : "The summoning fizzled. Your Motes were returned.");
       }
     }
   }

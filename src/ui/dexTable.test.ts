@@ -21,7 +21,7 @@ describe("buildDexRows", () => {
   it("hides stats and element for seen-but-not-caught species", () => {
     const r = rows(["tadmite"], []).find((x) => x.id === "tadmite")!;
     expect(r.state).toBe("seen");
-    expect(r.name).toBe("Tadmite");
+    expect(r.name).toBe("Murmlet");
     expect(r.element).toBeNull();
     expect(r.hp).toBeNull();
   });

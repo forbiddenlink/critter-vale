@@ -8,6 +8,8 @@ import { InputState } from "../input";
 import { WILD_POOL } from "../game/critters";
 import { wildLevel } from "../game/battleFlow";
 import type { Element } from "../game/critters";
+import { skyPhase } from "../game/dream";
+import { skyLook } from "./skyLook";
 
 /** Scene layer that the selective-bloom pass treats as "glowing" (lanterns / emissive heroes). */
 export const BLOOM_LAYER = 1;
@@ -22,7 +24,8 @@ export interface Npc {
   lines: string[];
   x: number;
   z: number;
-  shirt: string;
+  sprite: string; // file in /public/sprites, without .png
+  shirt: string; // fallback colour if the sprite fails to load
   challenge?: { party: Array<{ id: string; level: number }>; winLine: string };
   // A Warden guards a route with an enforced trial; beating them earns a Crest.
   warden?: { crest: Element; trial: string; restrict: { noSwitch?: boolean; noItems?: boolean } };
@@ -34,55 +37,61 @@ const HEALER = { x: -10, z: 5, r: 2.6 };
 const NPCS: Npc[] = [
   {
     name: "Prof. Hollis",
+    sprite: "npc-hollis",
     shirt: "#5b8fd8",
     x: -4,
     z: 3,
     lines: [
-      "Welcome to Sprout Hollow! I study the critters of the valley.",
-      "Tall grass hides wild critters. Weaken one, then Catch it.",
-      "Remember the types: Ember beats Leaf, Leaf beats Aqua, Aqua beats Ember.",
+      "Welcome to Sprout Hollow, Dreamkeeper. The Wellspring dreams, and its dreams walk the valley as dreamlings.",
+      "Wild ones drift in the tall grass. Tire one out, then press Befriend and hum along with it.",
+      "Mind the sky. Dawn outshines Dusk, Dusk lulls the Deep, and the Deep swallows the Dawn.",
+      "Each type hits harder under its own sky. Watch the badge at the top of a battle.",
     ],
   },
   {
     name: "Maple",
+    sprite: "npc-maple",
     shirt: "#e0b45b",
     x: 5,
     z: 5,
     lines: [
-      "My critter grew so strong it changed shape at level 12!",
-      "They call that evolving. Keep battling and yours will too.",
+      "My Lumkit dreamed itself bigger at level 12. Now it's an Aurelynx!",
+      "The Wellspring keeps dreaming them onward. Keep your team close and yours will change too.",
     ],
   },
   {
     name: "Finn",
+    sprite: "npc-finn",
     shirt: "#4cc95a",
     x: 12,
     z: -6,
-    lines: ["The pond critters hit hard.", "Bring a Leaf type and you'll be fine!"],
+    lines: ["The pond dreamlings are Deep types. They hit hard at night.", "Bring a Dusk type, or come back at dawn!"],
   },
   {
     name: "Ranger Bex",
+    sprite: "npc-bex",
     shirt: "#c0392b",
     x: 4,
     z: -6,
-    lines: ["You look like a new tamer.", "Let's see what your critters can do. Battle me!"],
+    lines: ["A new Dreamkeeper! Your lantern's still bright.", "Let's spar. Friendly, no Nightmares, I promise."],
     challenge: {
       party: [
         { id: "mothbit", level: 5 },
         { id: "tadmite", level: 7 },
       ],
-      winLine: "Nice moves! You've got the makings of a real tamer.",
+      winLine: "Nice humming! You'll make a real Dreamkeeper.",
     },
   },
   {
-    name: "Warden Pyra",
+    name: "Keeper Pyra",
+    sprite: "npc-pyra",
     shirt: "#ff7a3c",
     x: -14,
     z: -12,
     lines: [
-      "I am Pyra, Warden of the Ember Route.",
-      "My trial is Focus: you may NOT switch critters. Win with who you bring out.",
-      "Best me and the Ember Crest is yours.",
+      "Pyra... Keeper of the Dawn Shrine... the light went wrong in my dreamlings.",
+      "They've turned to Nightmares. Calm them with the one you bring out. No switching. Focus.",
+      "Free them, and the Dawn Crest is yours.",
     ],
     warden: { crest: "Ember", trial: "Trial of Focus (no switching)", restrict: { noSwitch: true } },
     challenge: {
@@ -91,18 +100,19 @@ const NPCS: Npc[] = [
         { id: "emberpup", level: 13 },
         { id: "emberwulf", level: 15 },
       ],
-      winLine: "The fire in your team is real. Take the Ember Crest.",
+      winLine: "The morning's back in them. Take the Dawn Crest.",
     },
   },
   {
-    name: "Warden Marlow",
+    name: "Keeper Marlow",
+    sprite: "npc-marlow",
     shirt: "#3ca7ff",
     x: 16,
     z: 8,
     lines: [
-      "Marlow, Warden of the Aqua Route, at your service.",
-      "My trial is Grit: NO items. No potions, no revives. Just skill.",
-      "Show me your grit and earn the Aqua Crest.",
+      "Marlow, Keeper of the Deep Shrine. Something dark crawled up out of the water.",
+      "My dreamlings are Nightmares now. Calm them with no items. No Dewdrops, no Bells. Grit.",
+      "Bring them back and the Deep Crest is yours.",
     ],
     warden: { crest: "Aqua", trial: "Trial of Grit (no items)", restrict: { noItems: true } },
     challenge: {
@@ -111,18 +121,19 @@ const NPCS: Npc[] = [
         { id: "tadmite", level: 14 },
         { id: "torretoad", level: 16 },
       ],
-      winLine: "Weathered and unbroken. The Aqua Crest is yours.",
+      winLine: "They're sleeping easy again. The Deep Crest is yours.",
     },
   },
   {
-    name: "Warden Fern",
+    name: "Keeper Fern",
+    sprite: "npc-fern",
     shirt: "#4cc95a",
     x: -14,
     z: 14,
     lines: [
-      "I'm Fern, Warden of the Leaf Route, the last of the three.",
-      "My trial is Valor: no switching AND no items. The hardest path.",
-      "Overcome it and the Leaf Crest is yours.",
+      "I'm Fern, Keeper of the Dusk Shrine. The last of the three to fall.",
+      "Calm my Nightmares with no switching AND no items. Valor. The hardest path.",
+      "Wake them, and the Dusk Crest is yours.",
     ],
     warden: { crest: "Leaf", trial: "Trial of Valor (no switching, no items)", restrict: { noSwitch: true, noItems: true } },
     challenge: {
@@ -131,18 +142,19 @@ const NPCS: Npc[] = [
         { id: "leaflet", level: 15 },
         { id: "thornmaw", level: 17 },
       ],
-      winLine: "True valor. The Leaf Crest is yours, champion-to-be.",
+      winLine: "The dusk is gentle again. The Dusk Crest is yours.",
     },
   },
   {
-    name: "Champion Sol",
+    name: "Sol, the Waking Dreamer",
+    sprite: "npc-sol",
     shirt: "#ffd23a",
     x: 0,
     z: -16,
     lines: [
-      "So. You hold all three Crests.",
-      "I am Sol, and I guard the path to the Wellspring itself.",
-      "Show me everything you've learned in the Vale!",
+      "So. You carry all three Crests.",
+      "I am Sol. I dreamed too deep, and the Wellspring stirred with me. Every Nightmare in the Vale is mine.",
+      "If your lantern is bright enough, wake me.",
     ],
     champion: true,
     challenge: {
@@ -152,7 +164,7 @@ const NPCS: Npc[] = [
         { id: "thornmaw", level: 19 },
         { id: "brinefin", level: 20 },
       ],
-      winLine: "You are the Champion of Critter Vale!",
+      winLine: "The Wellspring settles. You are the Dreamkeeper of Critter Vale!",
     },
   },
 ];
@@ -169,8 +181,8 @@ export interface Building {
 
 // Names/kinds for the three town houses. Door sits at (x, z + 2.75); see buildTown().
 const BUILDINGS: Building[] = [
-  { name: "Tamer's Home", kind: "home", x: -10, z: 0, color: 0xe8695f, doorX: -10, doorZ: 2.75 },
-  { name: "Critter Lab", kind: "lab", x: 10, z: -14, color: 0x5b8fd8, doorX: 10, doorZ: -11.25 },
+  { name: "Keeper's Cottage", kind: "home", x: -10, z: 0, color: 0xe8695f, doorX: -10, doorZ: 2.75 },
+  { name: "Lantern Lab", kind: "lab", x: 10, z: -14, color: 0x5b8fd8, doorX: 10, doorZ: -11.25 },
   { name: "Trading Post", kind: "post", x: -6, z: 12, color: 0xe0b45b, doorX: -6, doorZ: 14.75 },
 ];
 
@@ -194,9 +206,9 @@ const PROPS: Placement[] = [
   ...BUILDINGS.map((b) => ({ kind: KIND_MODEL[b.kind], x: b.x, z: b.z })),
   { kind: "shrine", x: HEALER.x, z: HEALER.z },
   { kind: "pond-rim", x: POND.x, z: POND.z },
-  gateBehind("gate-ember", "Warden Pyra"),
-  gateBehind("gate-aqua", "Warden Marlow"),
-  gateBehind("gate-leaf", "Warden Fern"),
+  gateBehind("gate-ember", "Keeper Pyra"),
+  gateBehind("gate-aqua", "Keeper Marlow"),
+  gateBehind("gate-leaf", "Keeper Fern"),
   { kind: "arch", x: 0, z: -19.5 },
   ...[[3, 7], [-3, -7], [3, -21], [-3, 21], [-19, -3], [6.5, -3], [27, -3]].map(
     ([x, z]): Placement => ({ kind: "lantern", x, z }),
@@ -225,6 +237,15 @@ export class Overworld {
   private stepCooldown = 0;
   private elapsed = 0;
   private windMats: THREE.Material[] = [];
+  private skyU: Sky["material"]["uniforms"] | null = null;
+  private hemi = new THREE.HemisphereLight(0xbfe3ff, 0x5a7d4a, 0.9);
+  private sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
+  private stars: THREE.Points | null = null;
+  /** The player's dream-lantern: a warm light that matters most at Dusk and in the Deep. */
+  private lanternLight = new THREE.PointLight(0xffc874, 0, 14, 1.6);
+  /** Emissive materials (windows, lanterns, braziers) with their base glow, for the night boost. */
+  private glowMats: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
+  private skyTimer = 0;
   /** Procedural stand-ins shown until (or if never) the matching GLB loads. */
   private fallbacks = new Map<PropKind, THREE.Object3D[]>();
   onEncounter: ((e: Encounter) => void) | null = null;
@@ -258,6 +279,8 @@ export class Overworld {
     this.buildWater();
     this.buildTown();
     this.scene.fog = new THREE.Fog(0xcfe8ff, 55, 120);
+    this.scene.add(this.lanternLight);
+    this.applySky();
 
     this.player.position.set(0, 0.95, 0);
     this.scene.add(this.player);
@@ -294,12 +317,61 @@ export class Overworld {
       for (const obj of this.fallbacks.get(kind) ?? []) this.scene.remove(obj);
       this.fallbacks.delete(kind);
     }
+    this.collectGlow();
+    this.applySky();
+  }
+
+  private collectGlow() {
+    const seen = new Set<THREE.Material>(this.glowMats.map((g) => g.mat));
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const mat = m as THREE.MeshStandardMaterial;
+        if (seen.has(mat) || !mat.emissive || mat.emissive.getHex() === 0) continue;
+        seen.add(mat);
+        this.glowMats.push({ mat, base: mat.emissiveIntensity });
+      }
+    });
+  }
+
+  /** Sets sky, light, fog and glow from the shared Dreamkeepers clock. */
+  private applySky() {
+    const { phase, progress } = skyPhase();
+    const look = skyLook(phase, progress);
+    const sunDir = new THREE.Vector3().setFromSphericalCoords(
+      1,
+      THREE.MathUtils.degToRad(90 - look.sunElevation),
+      THREE.MathUtils.degToRad(look.sunAzimuth),
+    );
+    if (this.skyU) {
+      this.skyU.sunPosition.value.copy(sunDir);
+      this.skyU.turbidity.value = look.turbidity;
+      this.skyU.rayleigh.value = look.rayleigh;
+    }
+    this.hemi.color.setHex(look.hemiSky);
+    this.hemi.groundColor.setHex(look.hemiGround);
+    this.hemi.intensity = look.hemiIntensity;
+    // At night the light comes from a moon opposite the set sun, kept above the horizon.
+    const lightDir = look.sunElevation > 4 ? sunDir : new THREE.Vector3().setFromSphericalCoords(
+      1, THREE.MathUtils.degToRad(90 - 38), THREE.MathUtils.degToRad(look.sunAzimuth + 180),
+    );
+    this.sun.position.copy(lightDir).multiplyScalar(60);
+    this.sun.color.setHex(look.sunColor);
+    this.sun.intensity = look.sunIntensity;
+    (this.scene.fog as THREE.Fog | null)?.color.setHex(look.fog);
+    for (const g of this.glowMats) g.mat.emissiveIntensity = g.base * look.glow;
+    this.lanternLight.intensity = look.lantern * 6;
+    if (this.stars) {
+      (this.stars.material as THREE.PointsMaterial).opacity = look.stars;
+      this.stars.visible = look.stars > 0.01;
+    }
   }
 
   private buildNpcs() {
     for (const npc of NPCS) {
-      const s = makeNpcSprite(npc.shirt);
-      s.position.set(npc.x, 1.05, npc.z);
+      const s = makeNpcSprite(npc.sprite, npc.shirt);
+      s.position.set(npc.x, 1.15, npc.z);
       this.scene.add(s);
       this.npcSprites.push(s);
     }
@@ -350,10 +422,12 @@ export class Overworld {
     const theta = THREE.MathUtils.degToRad(150);
     sun.setFromSphericalCoords(1, phi, theta);
     u.sunPosition.value.copy(sun);
+    this.skyU = u;
     this.scene.add(sky);
+    this.buildStars();
 
-    this.scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x5a7d4a, 0.9));
-    const dir = new THREE.DirectionalLight(0xfff2d6, 2.2);
+    this.scene.add(this.hemi);
+    const dir = this.sun;
     dir.position.copy(sun).multiplyScalar(60);
     dir.castShadow = true;
     dir.shadow.mapSize.set(2048, 2048);
@@ -366,6 +440,26 @@ export class Overworld {
     cam.far = 160;
     dir.shadow.bias = -0.0004;
     this.scene.add(dir);
+  }
+
+  /** A dome of stars that fades in at Dusk and fills the Deep. */
+  private buildStars() {
+    const n = 700;
+    const pos = new Float32Array(n * 3);
+    let seed = 7;
+    const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < n; i++) {
+      const theta = rand() * Math.PI * 2;
+      const phi = Math.acos(0.15 + rand() * 0.85); // upper sky only
+      const v = new THREE.Vector3().setFromSphericalCoords(300, phi, theta);
+      pos.set([v.x, v.y, v.z], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+    this.stars = new THREE.Points(geo, mat);
+    this.stars.layers.enable(BLOOM_LAYER);
+    this.scene.add(this.stars);
   }
 
   private buildGround() {
@@ -584,6 +678,10 @@ export class Overworld {
     }
     // gentle sprite bob
     this.player.material.rotation = 0;
+    this.lanternLight.position.set(this.player.position.x + 0.6, this.player.position.y + 1.2, this.player.position.z + 0.4);
+    if (this.stars) this.stars.position.copy(this.camera.position);
+    this.skyTimer += dt;
+    if (this.skyTimer > 0.5) { this.skyTimer = 0; this.applySky(); }
 
     if (!this.active || this.inputBlocked()) { this.input.clear(); return; }
     const { x: dx, z: dz } = this.input.axis();

@@ -17,21 +17,25 @@ const ELEMENT_STYLE = {
   Leaf: { bg: "#b9dc9f", deep: "#42613a", path: "M14 86C8 40 38 10 90 10C90 62 62 92 14 86Z" },
 };
 
+// Cards store the stable internal type ids; players know them by their sky names.
+const SKY_NAME = { Ember: "Dawn", Leaf: "Dusk", Aqua: "Deep", Normal: "Hum" };
+const sky = (el) => SKY_NAME[el] ?? el;
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 function pageHtml(card, token) {
   const url = `${SITE_URL}/c/${token}`;
-  const title = card ? `${card.name}, a Critter Vale ${card.element} critter` : "Critter Vale";
+  const title = card ? `${card.name}, a Critter Vale ${sky(card.element)} dreamling` : "Critter Vale";
   const desc = card
-    ? `Level ${card.level} ${card.element} critter. HP ${card.hp}, ATK ${card.atk}, DEF ${card.def}. Play free in your browser.`
-    : "This card link is not valid, but the Vale is real. Raise a team, battle rival tamers and summon new partners.";
+    ? `Level ${card.level} ${sky(card.element)} dreamling. HP ${card.hp}, ATK ${card.atk}, DEF ${card.def}. Play free in your browser.`
+    : "This card link is not valid, but the Vale is real. Befriend dreamlings, calm the Nightmares and summon new partners.";
   const st = card ? ELEMENT_STYLE[card.element] : ELEMENT_STYLE.Ember;
   const art = card?.art
     ? `<img class="art" src="/sprites/${esc(card.art)}.png" alt="${esc(card.name)}" width="240" height="240">`
-    : `<div class="emblem" role="img" aria-label="${esc(card ? card.element : "Critter")} emblem"><svg viewBox="0 0 100 100" width="150" height="150" aria-hidden="true"><path d="${st.path}" fill="${st.deep}"/></svg></div>`;
+    : `<div class="emblem" role="img" aria-label="${esc(card ? sky(card.element) : "Dreamling")} emblem"><svg viewBox="0 0 100 100" width="150" height="150" aria-hidden="true"><path d="${st.path}" fill="${st.deep}"/></svg></div>`;
   const body = card
     ? `<article class="card" style="--bg:${st.bg};--deep:${st.deep}">
-        <span class="el">${esc(card.element)}</span>
+        <span class="el">${esc(sky(card.element))}</span>
         ${art}
         <h1>${esc(card.name)}</h1>
         <p class="lv">Level ${card.level}</p>
@@ -51,7 +55,7 @@ ${card ? `<link rel="canonical" href="${esc(url)}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(url)}/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(`${card.name}, level ${card.level} ${card.element} critter card`)}">
+<meta property="og:image:alt" content="${esc(`${card.name}, level ${card.level} ${sky(card.element)} dreamling card`)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(url)}/og.png">` : `<meta property="og:image" content="${SITE_URL}/og-image.png">`}
 <style>
@@ -79,7 +83,7 @@ dd{margin:2px 0 0;font-size:24px;font-weight:700}
 <body><main>
 ${body}
 <a class="cta" href="${SITE_URL}/">Play Critter Vale</a>
-<p class="note">Free in your browser. Raise a team, battle rival tamers, summon new partners.</p>
+<p class="note">Free in your browser. Befriend dreamlings, calm the Nightmares, summon new partners.</p>
 </main></body></html>`;
 }
 
@@ -112,7 +116,7 @@ async function ogImage(card) {
   const tree = h("div", { width: 1200, height: 630, padding: 48, background: `linear-gradient(135deg,#fff6f3,${st.bg})`, border: `10px solid ${st.deep}`, fontFamily: "Geist" }, [
     h("div", { width: 460, alignItems: "center", justifyContent: "center" }, [artNode]),
     h("div", { flex: 1, flexDirection: "column", justifyContent: "center", paddingLeft: 24 }, [
-      h("div", { alignSelf: "flex-start", padding: "6px 22px", borderRadius: 30, background: st.deep, color: "#fff", fontSize: 28, fontWeight: 700 }, card.element.toUpperCase()),
+      h("div", { alignSelf: "flex-start", padding: "6px 22px", borderRadius: 30, background: st.deep, color: "#fff", fontSize: 28, fontWeight: 700 }, sky(card.element).toUpperCase()),
       h("div", { fontSize: card.name.length > 14 ? 64 : 88, fontWeight: 700, color: "#1f1718", marginTop: 18, lineHeight: 1.05 }, card.name),
       h("div", { fontSize: 40, fontWeight: 600, color: "#5e3a3f", marginTop: 8, marginBottom: 28 }, `Level ${card.level}`),
       h("div", {}, [stat("HP", card.hp), stat("ATK", card.atk), stat("DEF", card.def)]),
