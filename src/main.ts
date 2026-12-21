@@ -35,7 +35,8 @@ installOverlayAccessibility();
 
 function createRenderer(): THREE.WebGLRenderer {
   try {
-    return new THREE.WebGLRenderer({ antialias: true });
+    // No default-framebuffer AA: every frame goes through the composer, so the MSAA target below does the smoothing.
+    return new THREE.WebGLRenderer({ antialias: false });
   } catch (err) {
     // No WebGL (disabled, blocklisted GPU, or lost at startup): say so instead of a blank page.
     initSentry();
@@ -118,7 +119,9 @@ const mixPass = new ShaderPass(
 );
 mixPass.needsSwap = true;
 
-const composer = new EffectComposer(renderer);
+// renderer antialias does nothing once post-processing renders to a target, so multisample the scene target instead.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.setSize(window.innerWidth, window.innerHeight);
 composer.addPass(renderPass);
 composer.addPass(mixPass);
 composer.addPass(new OutputPass());
@@ -988,6 +991,24 @@ waypoint.innerHTML = `<span class="waypoint-arrow"></span><span class="waypoint-
 document.body.appendChild(waypoint);
 const waypointLabel = waypoint.querySelector<HTMLElement>(".waypoint-label")!;
 
+// Measuring the HUD forces a layout, so do it a few times a second rather than every frame.
+let insetCache = { top: 0, bottom: 0 };
+let insetAt = -Infinity;
+function hudInsets(h: number): { top: number; bottom: number } {
+  const now = performance.now();
+  if (now - insetAt < 400) return insetCache;
+  insetAt = now;
+  const insets = { top: 0, bottom: 0 };
+  for (const el of document.querySelectorAll<HTMLElement>(".hud, .mute, .touch-controls button")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    if (r.bottom < h * 0.35) insets.top = Math.max(insets.top, r.bottom);
+    else if (r.top > h * 0.65) insets.bottom = Math.max(insets.bottom, h - r.top);
+  }
+  insetCache = insets;
+  return insets;
+}
+
 function updateWaypoint(overlayOpen: boolean) {
   const pos = world.getPos();
   const left = WAYPOINTS.filter((w) => (w.id === "Sol" ? crests.size === 3 && !isChampion : !crests.has(w.id)));
@@ -999,14 +1020,7 @@ function updateWaypoint(overlayOpen: boolean) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   // UI bands to keep clear of: anything sitting in the top or bottom third of the screen.
-  const insets = { top: 0, bottom: 0 };
-  for (const el of document.querySelectorAll<HTMLElement>(".hud, .mute, .touch-controls button")) {
-    const r = el.getBoundingClientRect();
-    if (!r.width) continue;
-    if (r.bottom < h * 0.35) insets.top = Math.max(insets.top, r.bottom);
-    else if (r.top > h * 0.65) insets.bottom = Math.max(insets.bottom, h - r.top);
-  }
-  const m = world.waypointAt(target.x, target.z, w, h, insets);
+  const m = world.waypointAt(target.x, target.z, w, h, hudInsets(h));
   waypoint.hidden = false;
   waypoint.classList.toggle("is-edge", !m.onScreen);
   waypoint.classList.toggle("is-right", m.x > w / 2);
@@ -1017,6 +1031,7 @@ function updateWaypoint(overlayOpen: boolean) {
   if (waypointLabel.textContent !== label) waypointLabel.textContent = label;
 }
 
+let frozenBehindMenu = false;
 let last = performance.now();
 function loop(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1033,7 +1048,10 @@ function loop(now: number) {
   }
   const overlayOpen = world.inputBlocked();
   updateWaypoint(overlayOpen);
-  if (!document.hidden && !document.querySelector(".title, .battle, .faint, .victory")) renderScene();
+  // Full-screen blurred menus hide a world that cannot move, so draw it once behind them and then stop.
+  const behindMenu = !!document.querySelector(".dex, .interior, .summon");
+  if (!document.hidden && !document.querySelector(".title, .battle, .faint, .victory") && !(behindMenu && frozenBehindMenu)) renderScene();
+  frozenBehindMenu = behindMenu;
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -1052,4 +1070,6 @@ window.addEventListener("resize", () => {
   bloomComposer.setSize(w, h);
   composer.setSize(w, h);
   world.onResize(w / h);
+  insetAt = -Infinity;
+  frozenBehindMenu = false; // a resize clears the canvas, so redraw the frame behind any open menu
 });
