@@ -121,9 +121,22 @@ describe("wildLevel (GAM-001: wild zones scale with the team)", () => {
   it("matches the old 3-7 band for a fresh level-6 starter", () => {
     expect(wildLevel(6, () => 0)).toBe(4);
     expect(wildLevel(6, () => 0.999)).toBe(7);
+    expect(wildLevel(6, () => 0.999, true)).toBe(6); // first fight: never above the starter
   });
   it("caps below the Warden tier so grass never outranks a gym", () => {
     expect(wildLevel(40, () => 0.999)).toBe(11);
     expect(wildLevel(40, () => 0)).toBe(8);
+  });
+});
+
+describe("double knockout (recoil fells both sides)", () => {
+  it("gives no XP and no level to a partner already at 0 HP", () => {
+    const active = makeCritter("emberpup", 5);
+    active.hp = 0;
+    const foe = makeCritter("sproutle", 40);
+    const { levels } = awardBattleXp(active, foe, [active]);
+    expect(levels).toBe(0);
+    expect(active.hp).toBe(0);
+    expect(active.level).toBe(5);
   });
 });

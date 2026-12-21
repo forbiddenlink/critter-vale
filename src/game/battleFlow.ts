@@ -40,7 +40,8 @@ export function awardBattleXp(
   party: Critter[]
 ): { levels: number; benchLevels: { critter: Critter; levels: number }[] } {
   const reward = xpReward(defeated);
-  const levels = gainXp(active, Math.round(reward * quirkDef(active.quirk).xpMult));
+  // A partner knocked out on the same turn (recoil) earns nothing, like the fainted bench.
+  const levels = active.hp > 0 ? gainXp(active, Math.round(reward * quirkDef(active.quirk).xpMult)) : 0;
   // Benched, still-standing teammates share part of the XP so a rotating team is not left behind.
   const benchLevels = party
     .filter((m) => m !== active && m.hp > 0)
@@ -59,9 +60,11 @@ const WILD_TOP_CAP = 10;
  * made every level past ~7 a grind). Band is top-2..top+1, floor 3, top capped at WILD_TOP_CAP.
  * `rand` returns [0,1), injected so it is testable.
  */
-export function wildLevel(partyTopLevel: number, rand: () => number): number {
+export function wildLevel(partyTopLevel: number, rand: () => number, gentle = false): number {
   const top = Math.min(partyTopLevel, WILD_TOP_CAP);
   const lo = Math.max(3, top - 2);
-  const hi = Math.max(lo, top + 1);
+  // `gentle`: before the first win or befriend, never meet a foe above the starter's level
+  // (a Lv7 foe against a Lv6 starter ended many first sessions in a faint).
+  const hi = Math.max(lo, gentle ? top : top + 1);
   return lo + Math.floor(rand() * (hi - lo + 1));
 }
