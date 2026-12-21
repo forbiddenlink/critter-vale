@@ -13,7 +13,7 @@ import { makeCritter, xpToNext } from "./game/battle";
 import type { Critter } from "./game/battle";
 import { SPECIES, STARTERS } from "./game/critters";
 import type { Element } from "./game/critters";
-import { elementLabel } from "./game/dream";
+import { elementLabel, skyPhase, ELEMENT_COLOR } from "./game/dream";
 import { runBattle } from "./ui/battleUI";
 import { openDex } from "./ui/dex";
 import { mountTrailMap, beatsOf } from "./ui/trailMap";
@@ -127,7 +127,7 @@ const customOwned: CustomSpecies[] = []; // summoned critters (persisted + re-re
 let sprigs = 0; // currency
 const bag: Bag = {}; // item inventory
 const crests = new Set<Element>(); // Warden crests earned (Ember/Aqua/Leaf)
-let isChampion = false; // beat Champion Sol
+let isChampion = false; // woke Sol, the Waking Dreamer
 
 function syncDex() {
   for (const m of team) {
@@ -186,12 +186,23 @@ mute.addEventListener("click", () => {
 });
 document.body.appendChild(mute);
 installUiSounds();
+function skyText(): string {
+  const { phase, msLeft } = skyPhase();
+  const min = Math.max(1, Math.ceil(msLeft / 60000));
+  return `<i style="--c:${ELEMENT_COLOR[phase]}"></i>${elementLabel(phase)} sky <small>· ${elementLabel(phase)} moves +25% · ${min} min left</small>`;
+}
+// The sky turns on the wall clock, so refresh its line without redrawing the whole HUD.
+setInterval(() => {
+  const el = document.querySelector(".hud-sky");
+  if (el) el.innerHTML = skyText();
+}, 10000);
 function drawHud() {
   if (!team.length) return;
   const objective = isChampion ? "Dreamkeeper of the Vale. Keep exploring the dream." : crests.size === 3 ? "Wake Sol, the Waking Dreamer, at the Wellspring." : caughtIds.size < 2 ? "Hum with a wild dreamling in the tall grass." : `Calm the three shrines' Nightmares · ${crests.size} / 3`;
   const leadIndex = team.findIndex((m) => m.hp > 0);
   hud.innerHTML = `<div class="hud-heading"><strong>Critter Vale<span aria-hidden="true">✳</span></strong><span class="hud-location">SPROUT HOLLOW</span></div>
     <div class="hud-resources"><span>${sprigs} <small>Motes</small></span><span>${caughtIds.size} <small>befriended</small></span><span>${crests.size}/3 <small>crests</small></span></div>
+    <p class="hud-sky" aria-live="off">${skyText()}</p>
     <div class="hud-party-title">YOUR TEAM <span>${team.length} / ${MAX_TEAM}</span></div>
     <div class="hud-party" role="region" aria-label="Your party" tabindex="0">${team.map((m, index) => `<div class="hud-critter"><img src="${spriteUrl(m.species.id)}" alt="" width="42" height="42"><div><span>${m.species.name}<small>Lv ${m.level}</small></span><div class="hud-hp" role="meter" aria-label="${m.species.name} HP" aria-valuemin="0" aria-valuemax="${m.maxHp}" aria-valuenow="${m.hp}"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div><p class="party-trait">${elementLabel(m.species.element)} · ${quirkDef(m.quirk).name}</p><p class="party-xp">${m.level >= 100 ? "Max level" : `${m.xp} / ${xpToNext(m.level)} XP to Lv ${m.level + 1}`}</p></div><small>${m.hp}/${m.maxHp}</small><button class="party-lead" data-index="${index}" aria-label="${index === leadIndex ? `${m.species.name} leads your next battle` : `Make ${m.species.name} your lead dreamling`}"${index === leadIndex || m.hp <= 0 ? " disabled" : ""}>${index === leadIndex ? "Leading" : m.hp <= 0 ? "Asleep" : "Lead"}</button><button class="party-share" data-index="${index}" aria-label="Share a card link for ${m.species.name}">Share card</button></div>`).join("")}</div>
     <div class="hud-objective"><span class="eyebrow">NEXT IN YOUR JOURNAL</span><p>${objective}</p></div>

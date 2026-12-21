@@ -1560,3 +1560,7 @@ body:has(.battle, .title, .faint, .victory) > .hud { visibility: hidden; }
   .is-nightmare .foe-mon { animation: none; }
   .hum-tap:active { transform: none; }
 }
+
+.hud-sky { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); font: 600 13px system-ui, sans-serif; }
+.hud-sky small { font-weight: 400; opacity: 0.75; }
+.hud-sky i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
