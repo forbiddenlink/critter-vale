@@ -94,6 +94,29 @@ export function validateSave(raw: unknown): SaveData | null {
   return raw as unknown as SaveData;
 }
 
+/**
+ * Saves from before the Dreamkeepers rename store display names, not ids: trainer names in
+ * `beaten` and species names in `caught`. Map the old names to the new ones so a beaten Warden
+ * stays beaten and the HUD shows current names. Ids never changed, so nothing else moves.
+ */
+const LEGACY_TRAINERS: Record<string, string> = {
+  "Warden Pyra": "Keeper Pyra",
+  "Warden Marlow": "Keeper Marlow",
+  "Warden Fern": "Keeper Fern",
+  "Champion Sol": "Sol, the Waking Dreamer",
+};
+
+export function migrateLegacyNames(data: SaveData): SaveData {
+  // Old built-in names were the species id with a capital letter (Emberpup = emberpup).
+  const speciesName = (name: string): string => {
+    const id = name.toLowerCase();
+    return Object.hasOwn(SPECIES, id) ? SPECIES[id].name : name;
+  };
+  const caught = [...new Set(data.caught.map(speciesName))];
+  const beaten = data.beaten && [...new Set(data.beaten.map((n) => LEGACY_TRAINERS[n] ?? n))];
+  return { ...data, caught, ...(beaten ? { beaten } : {}) };
+}
+
 /** Distinguishes "no save yet" from "a save exists but cannot be used". */
 export function readSave(): SaveLoad {
   let raw: string | null;
@@ -105,7 +128,7 @@ export function readSave(): SaveLoad {
   if (!raw) return { status: "none" };
   try {
     const data = validateSave(JSON.parse(raw));
-    return data ? { status: "ok", data } : { status: "corrupt" };
+    return data ? { status: "ok", data: migrateLegacyNames(data) } : { status: "corrupt" };
   } catch {
     return { status: "corrupt" };
   }

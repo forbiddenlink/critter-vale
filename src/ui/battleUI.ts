@@ -1,15 +1,16 @@
 // DOM battle screen. Player party vs a foe side that may also be a party (trainer battles).
-// Wild battles: foe is one critter, Catch + Run allowed.
-// Trainer battles: foe is a party, no Catch/Run, foe swaps in the next critter on faint.
+// Wild battles: foe is one dreamling; Befriend (the hum) and Run allowed.
+// Trainer battles: foe is a party, no Befriend/Run, foe swaps in the next dreamling on faint.
+// Nightmare battles (Keepers, the Waking Dreamer) are trainer battles framed as calming.
 import type { Critter, Move } from "../game/battle";
 import {
   moveDamage,
   movesFor,
   elementMultiplier,
-  attemptCatch,
-  effectiveCatchChance,
   checkEvolution,
 } from "../game/battle";
+import { befriendChance, elementLabel, humAccuracy, phaseBoost, skyPhase, ELEMENT_COLOR } from "../game/dream";
+import { playHum } from "./humGame";
 import { spriteUrl } from "../game/customSpecies";
 import { switchOptions, reviveOptions, faintFoe, awardBattleXp } from "../game/battleFlow";
 import { ITEMS, consume, bagCount } from "../game/items";
@@ -20,19 +21,20 @@ import { sfx, hitSfxFor, setMusicContext } from "../audio";
 export type BattleOutcome = "caught" | "won" | "lost" | "ran";
 
 export interface BattleOpts {
-  trainerName?: string; // presence = trainer battle (foe party, no catch/run)
+  trainerName?: string; // presence = trainer battle (foe party, no befriend/run)
+  nightmare?: boolean; // the foe's dreamlings are Nightmares: they are calmed, not defeated
   bag?: Bag; // shared inventory; battle consumes items from it
   restrict?: { noSwitch?: boolean; noItems?: boolean }; // Warden trial constraints (enforced)
 }
 
 const MAX_TEAM = 6;
 
-/** Neon spark burst on a successful catch. Skipped when the user prefers reduced motion. */
+/** Spark burst when a dreamling joins you. Skipped when the user prefers reduced motion. */
 function catchConfetti() {
   if (typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const layer = document.createElement("div");
   layer.className = "confetti";
-  const colors = ["#ff7a45", "#39c6ff", "#6be36b", "#ffe07a"];
+  const colors = [ELEMENT_COLOR.Ember, ELEMENT_COLOR.Leaf, ELEMENT_COLOR.Aqua, "#fff4d6"];
   for (let i = 0; i < 28; i++) {
     const spark = document.createElement("i");
     const ang = Math.random() * Math.PI * 2;
@@ -55,6 +57,8 @@ export function runBattle(
   opts: BattleOpts = {}
 ) {
   const isTrainer = !!opts.trainerName;
+  const nightmare = !!opts.nightmare;
+  const sky = skyPhase();
   setMusicContext("battle");
   const bag: Bag = opts.bag ?? {};
   const restrict = opts.restrict ?? {};
@@ -62,12 +66,12 @@ export function runBattle(
   let foe = foes.find((m) => m.hp > 0) ?? foes[0];
 
   const foeLabel = (m: Critter) =>
-    isTrainer ? `${opts.trainerName}'s ${m.species.name}` : `Wild ${m.species.name}`;
+    nightmare ? `Nightmare ${m.species.name}` : isTrainer ? `${opts.trainerName}'s ${m.species.name}` : `Wild ${m.species.name}`;
 
   const root = document.createElement("div");
-  root.className = "battle";
+  root.className = `battle sky-${elementLabel(sky.phase).toLowerCase()}${nightmare ? " is-nightmare" : ""}`;
   root.innerHTML = `
-    <div class="battle-heading"><span class="eyebrow">FIELD ENCOUNTER</span><h2>${isTrainer ? `Trial · ${opts.trainerName}` : "A wild encounter"}</h2><span>${isTrainer ? "TAMER BATTLE" : "THE VALE / TALL GRASS"}</span></div>
+    <div class="battle-heading"><span class="eyebrow">${nightmare ? "NIGHTMARE" : isTrainer ? "SPARRING MATCH" : "DREAM ENCOUNTER"}</span><h2>${nightmare ? `Calm ${opts.trainerName}'s dreamlings` : isTrainer ? `Spar · ${opts.trainerName}` : "A wild dreamling"}</h2><span class="sky-badge" title="${elementLabel(sky.phase)} moves hit 25% harder right now">${elementLabel(sky.phase).toUpperCase()} SKY · ${Math.ceil(sky.msLeft / 60000)} MIN</span></div>
     <div class="arena">
       <div class="foe">
         <div class="nameplate"></div>
@@ -77,16 +81,17 @@ export function runBattle(
       <div class="ally">
         <div class="mon-wrap"><img class="mon ally-mon" id="allyMon" src="" alt=""></div>
         <div class="nameplate"></div>
-        <div class="hpbar" role="meter" aria-label="Your critter HP" aria-valuemin="0"><span id="allyHp"></span></div><div class="hp-number" id="allyHpText"></div>
+        <div class="hpbar" role="meter" aria-label="Your dreamling HP" aria-valuemin="0"><span id="allyHp"></span></div><div class="hp-number" id="allyHpText"></div>
       </div>
     </div>
-    <div class="log" id="log" role="status" aria-live="polite">${isTrainer ? `${opts.trainerName} wants to battle!` : `A wild ${foe.species.name} appeared!`}</div>
+    <div class="log" id="log" role="status" aria-live="polite">${nightmare ? `${opts.trainerName}'s dreamlings have turned to Nightmares!` : isTrainer ? `${opts.trainerName} wants to spar!` : `A wild ${foe.species.name} drifts out of the dream!`}</div>
     <div class="actions">
       <div class="moves" role="group" aria-label="Battle moves">
         <button class="move" data-i="0"></button>
         <button class="move" data-i="1"></button>
       </div>
       <div class="menu" role="group" aria-label="Battle tools">
+        <button id="befriend"${isTrainer ? " hidden" : ""}>Befriend</button>
         <button id="bag">Bag</button>
         <button id="switch">Switch</button>
         <button id="run"${isTrainer ? " hidden" : ""}>Run</button>
@@ -119,7 +124,8 @@ export function runBattle(
     root.querySelectorAll<HTMLButtonElement>(".move").forEach((btn) => {
       const m = moves[Number(btn.dataset.i)];
       const multiplier = elementMultiplier(m.element, foe.species.element);
-      btn.innerHTML = `${m.name}<small>${m.element} · ${multiplier > 1 ? "Strong matchup" : multiplier < 1 ? "Resisted" : "Neutral matchup"}</small>`;
+      const lit = phaseBoost(m.element, sky.phase) > 1 ? " · sky +25%" : "";
+      btn.innerHTML = `${m.name}<small>${elementLabel(m.element)} · ${multiplier > 1 ? "Strong matchup" : multiplier < 1 ? "Resisted" : "Neutral matchup"}${lit}</small>`;
     });
   };
 
@@ -129,7 +135,7 @@ export function runBattle(
     (el("#foeMon") as HTMLImageElement).alt = foe.species.name;
     const fq = quirkDef(foe.quirk);
     el(".foe .nameplate").innerHTML =
-      `${foe.species.name} <small>Lv${foe.level}</small> · ${foe.species.element}${fq.emoji ? ` <span title="${fq.name}: ${fq.desc}">${fq.emoji}</span>` : ""}`;
+      `${foe.species.name} <small>Lv${foe.level}</small> · ${elementLabel(foe.species.element)}${fq.emoji ? ` <span title="${fq.name}: ${fq.desc}">${fq.emoji}</span>` : ""}`;
     drawHp();
   };
   const renderActive = () => {
@@ -137,7 +143,7 @@ export function runBattle(
     (el("#allyMon") as HTMLImageElement).alt = active.species.name;
     const aq = quirkDef(active.quirk);
     el(".ally .nameplate").innerHTML =
-      `${active.species.name} <small id="allyLv">Lv${active.level}</small> · ${active.species.element}${aq.emoji ? ` <span title="${aq.name}: ${aq.desc}">${aq.emoji}</span>` : ""}`;
+      `${active.species.name} <small id="allyLv">Lv${active.level}</small> · ${elementLabel(active.species.element)}${aq.emoji ? ` <span title="${aq.name}: ${aq.desc}">${aq.emoji}</span>` : ""}`;
     drawMoves();
     drawHp();
   };
@@ -187,10 +193,11 @@ export function runBattle(
 
   // Quirk modifiers (per-individual traits). Pure battle math stays in battle.ts; this
   // is the battle-layer that reads quirks and adjusts the final numbers.
-  const adjustDamage = (attacker: Critter, defender: Critter, raw: number) => {
+  const adjustDamage = (attacker: Critter, defender: Critter, raw: number, move: Move) => {
     const a = quirkDef(attacker.quirk);
     const d = quirkDef(defender.quirk);
-    const dmg = Math.max(1, Math.round(raw * a.dealtMult * d.takenMult - d.takenFlat));
+    const boost = phaseBoost(move.element, sky.phase); // a type hits harder under its own sky
+    const dmg = Math.max(1, Math.round(raw * boost * a.dealtMult * d.takenMult - d.takenFlat));
     const recoil = d.recoilFrac > 0 ? Math.max(1, Math.round(dmg * d.recoilFrac)) : 0; // thornskin
     return { dmg, recoil };
   };
@@ -208,14 +215,16 @@ export function runBattle(
     banner.className = "result " + outcome;
     banner.textContent =
       outcome === "lost"
-        ? "Your team fainted! You hurry back to Sprout Hollow."
+        ? "Your dreamlings drift to sleep. Your lantern carries you back to Sprout Hollow."
         : outcome === "won"
-          ? isTrainer
-            ? `You defeated ${opts.trainerName}!`
-            : "Victory!"
+          ? nightmare
+            ? `The Nightmares fade. ${opts.trainerName} wakes!`
+            : isTrainer
+              ? `You out-sparred ${opts.trainerName}!`
+              : "The dreamling drifts away, calm."
           : outcome === "caught"
-            ? `${caught?.species.name} joined your team!`
-            : "Got away safely.";
+            ? `${caught?.species.name} hums along and joins you!`
+            : "You slip back into the waking world.";
     root.appendChild(banner);
     setTimeout(
       () => {
@@ -251,7 +260,7 @@ export function runBattle(
     menu.className = "switch-menu";
     const options = switchOptions(party, active);
     menu.innerHTML =
-      `<div class="switch-title">${forced ? `${active.species.name} fainted! Send out...` : "Choose a critter"}</div>` +
+      `<div class="switch-title">${forced ? `${active.species.name} fell asleep! Send out...` : "Choose a dreamling"}</div>` +
       options
         .map(
           ({ index, critter: m }) =>
@@ -286,7 +295,7 @@ export function runBattle(
       sfx("hit");
       openSwitchMenu(true);
     } else {
-      log(`${active.species.name} fainted!`);
+      log(`${active.species.name} fell asleep!`);
       finish("lost", null);
     }
   };
@@ -304,15 +313,17 @@ export function runBattle(
   };
 
   const foeFaint = () => {
+    if (nightmare) el("#foeMon").classList.add("calmed"); // its colors return as it settles
     // XP is earned for EVERY foe that faints, not only the last one of a trainer's team.
     const earned = faintFoe(foes, active, foe, party);
-    announceRewards(`${foeLabel(foe)} fainted!`, earned);
+    announceRewards(nightmare ? `${foeLabel(foe)} is calmed!` : `${foeLabel(foe)} fainted!`, earned);
     const { next } = earned;
     if (isTrainer && next) {
       setTimeout(() => {
+        el("#foeMon").classList.remove("calmed");
         foe = next;
         renderFoe();
-        log(`${opts.trainerName} sent out ${foe.species.name}!`);
+        log(nightmare ? `Another Nightmare stirs: ${foe.species.name}!` : `${opts.trainerName} sent out ${foe.species.name}!`);
         setBusy(false);
       }, 900);
     } else {
@@ -322,7 +333,7 @@ export function runBattle(
 
   const foeTurn = () => {
     const move = movesFor(foe.species.id)[0]; // foe uses its STAB move
-    const { dmg, recoil } = adjustDamage(foe, active, moveDamage(foe, active, move));
+    const { dmg, recoil } = adjustDamage(foe, active, moveDamage(foe, active, move), move);
     const mult = elementMultiplier(move.element, active.species.element);
     active.hp = Math.max(0, active.hp - dmg);
     strike("ally", "allyMon", dmg, move.element);
@@ -333,7 +344,7 @@ export function runBattle(
       log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)}`);
       setTimeout(playerFaint, 650);
     } else if (foe.hp <= 0) {
-      log(`${foeLabel(foe)} used ${move.name}, but recoil took it down!`);
+      log(`${foeLabel(foe)} used ${move.name}, but the thorns lulled it!`);
       setTimeout(foeFaint, 650);
     } else {
       log(`${foeLabel(foe)} used ${move.name}!${effLabel(mult)} Your move.`);
@@ -343,7 +354,7 @@ export function runBattle(
 
   const useMove = (move: Move) => {
     setBusy(true);
-    const { dmg, recoil } = adjustDamage(active, foe, moveDamage(active, foe, move));
+    const { dmg, recoil } = adjustDamage(active, foe, moveDamage(active, foe, move), move);
     const mult = elementMultiplier(move.element, foe.species.element);
     foe.hp = Math.max(0, foe.hp - dmg);
     strike("foe", "foeMon", dmg, move.element);
@@ -365,10 +376,10 @@ export function runBattle(
     openSwitchMenu(false);
   });
 
-  // throw a ball (wild only): consumes it, then attempts the catch
-  const throwBall = (id: ItemId) => {
+  // Befriend (wild only): ring a chime, hum along, then roll the befriend chance.
+  const befriend = async (id: ItemId) => {
     if (party.length >= MAX_TEAM) {
-      log("Your team is full! You can't catch more right now.");
+      log("Your lantern can't hold more dreamlings right now (6 max).");
       setBusy(false);
       return;
     }
@@ -376,18 +387,31 @@ export function runBattle(
       setBusy(false);
       return;
     }
-    const ball = ITEMS[id];
-    const pct = Math.round(effectiveCatchChance(foe, ball.power) * 100);
-    if (attemptCatch(foe, Math.random, ball.power)) {
+    const chime = ITEMS[id];
+    const star = chime.power >= 1.8;
+    const grades = await playHum(root, {
+      speciesId: foe.species.id,
+      level: foe.level,
+      sprite: spriteUrl(foe.species.id),
+      name: foe.species.name,
+      color: foe.species.color,
+      widen: star ? 1.5 : 1,
+    });
+    const acc = humAccuracy(grades);
+    const chance = befriendChance(foe, chime.power, acc);
+    const pct = Math.round(chance * 100);
+    const perfect = grades.filter((g) => g === "perfect").length;
+    const tune = `${perfect}/${grades.length} perfect`;
+    if (Math.random() < chance) {
       el("#foeMon").classList.add("caught");
       sfx("catch");
       catchConfetti();
       setTimeout(() => {
-        announceRewards(`Gotcha! ${foe.species.name} was caught! (${pct}% shot)`, awardBattleXp(active, foe, party));
+        announceRewards(`${foe.species.name} hums back! (${tune}, ${pct}% chance)`, awardBattleXp(active, foe, party));
         setTimeout(() => finish("caught", foe), 700);
       }, 400);
     } else {
-      log(`So close! ${foe.species.name} broke free (${pct}% shot).`);
+      log(`${foe.species.name} isn't ready to trust you yet (${tune}, ${pct}% chance).`);
       setTimeout(foeTurn, 650);
     }
   };
@@ -415,14 +439,14 @@ export function runBattle(
   const useRevive = (id: ItemId) => {
     const fainted = reviveOptions(party);
     if (!fainted.length) {
-      log("No fainted critter to revive.");
+      log("No sleeping dreamling to wake.");
       setBusy(false);
       return;
     }
     const menu = document.createElement("div");
     menu.className = "switch-menu";
     menu.innerHTML =
-      `<div class="switch-title">Revive which critter?</div>` +
+      `<div class="switch-title">Wake which dreamling?</div>` +
       fainted
         .map(
           ({ index, critter: m }) =>
@@ -448,7 +472,7 @@ export function runBattle(
           return;
         }
         target.hp = Math.max(1, Math.round(target.maxHp * ITEMS[id].power));
-        log(`${target.species.name} was revived!`);
+        log(`${target.species.name} woke up!`);
         sfx("levelup");
         setTimeout(foeTurn, 650);
       });
@@ -459,7 +483,7 @@ export function runBattle(
     const usable = (Object.keys(bag) as ItemId[]).filter((id) => {
       const n = bag[id] ?? 0;
       if (n <= 0) return false;
-      if (ITEMS[id].kind === "ball" && isTrainer) return false; // no catching trainers' critters
+      if (ITEMS[id].kind === "ball") return false; // chimes ring from the Befriend button
       return true;
     });
     const menu = document.createElement("div");
@@ -474,10 +498,7 @@ export function runBattle(
         usable
           .map((id) => {
             const it = ITEMS[id];
-            const extra =
-              it.kind === "ball"
-                ? ` <small>${Math.round(effectiveCatchChance(foe, it.power) * 100)}% catch</small>`
-                : "";
+            const extra = "";
             return `<button data-id="${id}" style="--c:#39c6ff">
                 <span class="bag-emoji">${it.emoji}</span>
                 <span>${it.name} <small>x${bag[id]}</small>${extra}</span>
@@ -496,7 +517,7 @@ export function runBattle(
           return;
         }
         const kind = ITEMS[id].kind;
-        if (kind === "ball") throwBall(id);
+        if (kind === "ball") void befriend(id);
         else if (kind === "heal") usePotion(id);
         else useRevive(id);
       });
@@ -505,17 +526,57 @@ export function runBattle(
 
   el("#bag").addEventListener("click", () => {
     setBusy(true);
-    if (bagCount(bag) === 0) {
-      log("Your bag is empty. Buy items at the Trading Post.");
+    const nonChimes = (Object.keys(bag) as ItemId[]).filter((id) => (bag[id] ?? 0) > 0 && ITEMS[id].kind !== "ball");
+    if (bagCount(bag) === 0 || !nonChimes.length) {
+      log("No Dewdrops or Waking Bells. Buy them at the Trading Post.");
       setBusy(false);
       return;
     }
     openBagMenu();
   });
 
+  // The Befriend button lists your chimes with the odds a clean hum would give.
+  el("#befriend").addEventListener("click", () => {
+    setBusy(true);
+    const chimes = (Object.keys(bag) as ItemId[]).filter((id) => (bag[id] ?? 0) > 0 && ITEMS[id].kind === "ball");
+    if (!chimes.length) {
+      log("You have no chimes. Buy a Hum Chime at the Trading Post.");
+      setBusy(false);
+      return;
+    }
+    const menu = document.createElement("div");
+    menu.className = "switch-menu bag-menu";
+    menu.innerHTML =
+      `<div class="switch-title">Ring a chime, then hum along</div>` +
+      chimes
+        .map((id) => {
+          const it = ITEMS[id];
+          const best = Math.round(befriendChance(foe, it.power, 1) * 100);
+          return `<button data-id="${id}" style="--c:${foe.species.color}">
+              <span class="bag-emoji">${it.emoji}</span>
+              <span>${it.name} <small>x${bag[id]}</small> <small>up to ${best}%</small></span>
+            </button>`;
+        })
+        .join("") +
+      `<button class="sw-cancel" data-id="">Back</button>`;
+    root.appendChild(menu);
+    menu.querySelector<HTMLButtonElement>("button")?.focus();
+    menu.querySelectorAll<HTMLButtonElement>("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id as ItemId | "";
+        menu.remove();
+        if (!id) {
+          setBusy(false);
+          return;
+        }
+        void befriend(id);
+      });
+    });
+  });
+
   if (!isTrainer) {
     el("#run").addEventListener("click", () => {
-      log("Got away safely.");
+      log("You slip back into the waking world.");
       finish("ran", null);
     });
   }

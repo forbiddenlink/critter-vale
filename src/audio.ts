@@ -194,6 +194,42 @@ function ensureCtx(): AudioContext | null {
   return audioCtx;
 }
 
+/** Pentatonic steps for the befriend hum, so any sequence of notes sounds like a tune. */
+const HUM_STEPS = [0, 2, 4, 7, 9, 12];
+
+/**
+ * One soft synthesized note of a dreamling's hum. `step` picks the pitch, `root` the key (Hz);
+ * `quiet` is the player's echo. Muted with the Sound toggle; silent where WebAudio is missing.
+ */
+export function humNote(step: number, root = 330, quiet = false): void {
+  if (!enabled) return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+  const t = ctx.currentTime;
+  const freq = root * 2 ** (HUM_STEPS[((step % HUM_STEPS.length) + HUM_STEPS.length) % HUM_STEPS.length] / 12);
+  const osc = ctx.createOscillator();
+  const over = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  over.type = "triangle";
+  osc.frequency.value = freq;
+  over.frequency.value = freq * 2;
+  const peak = quiet ? 0.08 : 0.18;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(peak, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+  const overGain = ctx.createGain();
+  overGain.gain.value = 0.25;
+  osc.connect(gain);
+  over.connect(overGain).connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t);
+  over.start(t);
+  osc.stop(t + 0.5);
+  over.stop(t + 0.5);
+}
+
 type PlayResult = "playing" | "stale" | "failed";
 
 /** WebAudio looping playback, rechecking generation/mute/context after every await. */

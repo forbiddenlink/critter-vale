@@ -62,70 +62,70 @@ export const MOVESETS: Record<string, [Move, Move]> = {
   // First move = STAB (own element, the type threat). Second = reliable Normal (always 1x)
   // so no critter is ever stuck with only a weak move against a countering opponent.
   emberpup: [
-    { name: "Ember Nip", power: 30, element: "Ember" },
-    { name: "Tackle", power: 24, element: "Normal" },
+    { name: "Sunnip", power: 30, element: "Ember" },
+    { name: "Nuzzle", power: 24, element: "Normal" },
   ],
   tadmite: [
-    { name: "Bubble Jet", power: 30, element: "Aqua" },
-    { name: "Tackle", power: 24, element: "Normal" },
+    { name: "Undertow", power: 30, element: "Aqua" },
+    { name: "Nuzzle", power: 24, element: "Normal" },
   ],
   leaflet: [
-    { name: "Leaf Slash", power: 30, element: "Leaf" },
-    { name: "Tackle", power: 24, element: "Normal" },
+    { name: "Hush", power: 30, element: "Leaf" },
+    { name: "Nuzzle", power: 24, element: "Normal" },
   ],
   mothbit: [
-    { name: "Spore Puff", power: 26, element: "Leaf" },
+    { name: "Sleep Dust", power: 26, element: "Leaf" },
     { name: "Flutter", power: 20, element: "Normal" },
   ],
   cindershrew: [
-    { name: "Cinder Dash", power: 28, element: "Ember" },
-    { name: "Scratch", power: 22, element: "Normal" },
+    { name: "First Light", power: 28, element: "Ember" },
+    { name: "Paw Swipe", power: 22, element: "Normal" },
   ],
   brinefin: [
-    { name: "Aqua Splash", power: 28, element: "Aqua" },
+    { name: "Riptide", power: 28, element: "Aqua" },
     { name: "Pounce", power: 22, element: "Normal" },
   ],
   emberwulf: [
-    { name: "Flare Fang", power: 38, element: "Ember" },
-    { name: "Body Slam", power: 28, element: "Normal" },
+    { name: "Daybreak Fang", power: 38, element: "Ember" },
+    { name: "Dream Slam", power: 28, element: "Normal" },
   ],
   torretoad: [
-    { name: "Torrent", power: 38, element: "Aqua" },
-    { name: "Body Slam", power: 28, element: "Normal" },
+    { name: "Abyss Song", power: 38, element: "Aqua" },
+    { name: "Dream Slam", power: 28, element: "Normal" },
   ],
   thornmaw: [
-    { name: "Vine Lash", power: 38, element: "Leaf" },
-    { name: "Body Slam", power: 28, element: "Normal" },
+    { name: "Vesper Lash", power: 38, element: "Leaf" },
+    { name: "Dream Slam", power: 28, element: "Normal" },
   ],
   scorchick: [
-    { name: "Scorch Peck", power: 29, element: "Ember" },
+    { name: "Glare Peck", power: 29, element: "Ember" },
     { name: "Peck", power: 24, element: "Normal" },
   ],
   pyrewing: [
-    { name: "Flame Gale", power: 38, element: "Ember" },
-    { name: "Wing Slam", power: 28, element: "Normal" },
+    { name: "Noon Gale", power: 38, element: "Ember" },
+    { name: "Wing Buffet", power: 28, element: "Normal" },
   ],
   ripplet: [
-    { name: "Ripple Jet", power: 28, element: "Aqua" },
-    { name: "Tackle", power: 24, element: "Normal" },
+    { name: "Glint Jet", power: 28, element: "Aqua" },
+    { name: "Nuzzle", power: 24, element: "Normal" },
   ],
   coralux: [
-    { name: "Reef Cannon", power: 38, element: "Aqua" },
-    { name: "Body Slam", power: 28, element: "Normal" },
+    { name: "Lantern Beam", power: 38, element: "Aqua" },
+    { name: "Dream Slam", power: 28, element: "Normal" },
   ],
   sproutle: [
-    { name: "Leaf Dart", power: 29, element: "Leaf" },
-    { name: "Tackle", power: 24, element: "Normal" },
+    { name: "Yawn Dart", power: 29, element: "Leaf" },
+    { name: "Nuzzle", power: 24, element: "Normal" },
   ],
   bramblor: [
-    { name: "Bramble Whip", power: 38, element: "Leaf" },
-    { name: "Body Slam", power: 28, element: "Normal" },
+    { name: "Root Lull", power: 38, element: "Leaf" },
+    { name: "Dream Slam", power: 28, element: "Normal" },
   ],
 };
 
 export function movesFor(speciesId: string): [Move, Move] {
   return MOVESETS[speciesId] ?? [
-    { name: "Tackle", power: 22, element: SPECIES[speciesId]?.element ?? "Leaf" },
+    { name: "Nuzzle", power: 22, element: SPECIES[speciesId]?.element ?? "Leaf" },
     { name: "Struggle", power: 14, element: "Leaf" },
   ];
 }

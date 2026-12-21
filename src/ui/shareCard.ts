@@ -1,6 +1,7 @@
 // Shareable team card: a 1200x630 PNG drawn client-side on a canvas from the player's own party.
 // No network calls beyond loading the sprites the game already shows. Not tied to any paid API.
 import type { Element } from "../game/critters";
+import { elementLabel } from "../game/dream";
 
 export const CARD_W = 1200;
 export const CARD_H = 630;
@@ -207,7 +208,7 @@ export async function renderCard(team: readonly ShareMember[], spriteSrc: (id: s
     ctx.fillStyle = "#ffffff";
     ctx.font = `700 17px ${FONT}`;
     ctx.textAlign = "center";
-    ctx.fillText(s.element.toUpperCase(), tx + 48, s.y + 149);
+    ctx.fillText(elementLabel(s.element).toUpperCase(), tx + 48, s.y + 149);
     ctx.textAlign = "left";
   });
 

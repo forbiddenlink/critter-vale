@@ -1,4 +1,4 @@
-// Items, currency (Sprigs), and the shop. Pure data + helpers, unit-tested.
+// Items, currency (Sprigs, shown as Motes), and the shop. Item ids predate the chime rename and stay for save compatibility. Pure data + helpers, unit-tested.
 export type ItemId = "dew-potion" | "vale-ball" | "gilded-ball" | "revive";
 
 export interface ItemDef {
@@ -6,7 +6,7 @@ export interface ItemDef {
   name: string;
   desc: string;
   price: number; // Sprigs
-  kind: "heal" | "ball" | "revive";
+  kind: "heal" | "ball" | "revive"; // "ball" items are the chimes used to befriend
   power: number; // heal: HP restored; ball: catch multiplier; revive: fraction of maxHp
   emoji: string;
 }
@@ -14,8 +14,8 @@ export interface ItemDef {
 export const ITEMS: Record<ItemId, ItemDef> = {
   "dew-potion": {
     id: "dew-potion",
-    name: "Dew Potion",
-    desc: "Restores 40 HP to a critter.",
+    name: "Dewdrop",
+    desc: "Restores 40 HP to a dreamling.",
     price: 60,
     kind: "heal",
     power: 40,
@@ -23,30 +23,30 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   },
   "vale-ball": {
     id: "vale-ball",
-    name: "Vale Ball",
-    desc: "A standard catching ball.",
+    name: "Hum Chime",
+    desc: "Ring it to hum along with a wild dreamling and befriend it.",
     price: 40,
     kind: "ball",
     power: 1.3,
-    emoji: "🟢",
+    emoji: "🔔",
   },
   "gilded-ball": {
     id: "gilded-ball",
-    name: "Gilded Ball",
-    desc: "A superior ball. Much better catch odds.",
+    name: "Star Chime",
+    desc: "A clearer note. Better odds, and a wider timing window.",
     price: 120,
     kind: "ball",
     power: 1.8,
-    emoji: "🟡",
+    emoji: "🌟",
   },
   revive: {
     id: "revive",
-    name: "Revive",
-    desc: "Revives a fainted critter to half HP.",
+    name: "Waking Bell",
+    desc: "Wakes a fainted dreamling with half its HP.",
     price: 150,
     kind: "revive",
     power: 0.5,
-    emoji: "✨",
+    emoji: "🛎️",
   },
 };
 

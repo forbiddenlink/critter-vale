@@ -2,7 +2,8 @@
 // clauses) once localStorage is available, so we back it with an in-memory Storage
 // stand-in rather than pulling in jsdom for one file.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { loadSave, writeSave, clearSave, readSave, validateSave } from "./save";
+import { loadSave, writeSave, clearSave, readSave, validateSave, migrateLegacyNames } from "./save";
+import { ITEMS } from "./items";
 import type { SaveData } from "./save";
 
 class MemoryStorage implements Storage {
@@ -34,7 +35,7 @@ const sampleSave: SaveData = {
     { id: "emberpup", level: 6, xp: 12, hp: 30 },
     { id: "mothbit", level: 4, xp: 0, hp: 18 },
   ],
-  caught: ["Mothbit"],
+  caught: ["Dozemoth"],
   pos: { x: 3.5, z: -8 },
 };
 
@@ -75,9 +76,9 @@ describe("loadSave / writeSave round trip", () => {
 
   it("the most recent write wins", () => {
     writeSave(sampleSave);
-    const second: SaveData = { ...sampleSave, caught: ["Mothbit", "Tadmite"] };
+    const second: SaveData = { ...sampleSave, caught: ["Dozemoth", "Murmlet"] };
     writeSave(second);
-    expect(loadSave()?.caught).toEqual(["Mothbit", "Tadmite"]);
+    expect(loadSave()?.caught).toEqual(["Dozemoth", "Murmlet"]);
   });
 });
 
@@ -204,5 +205,29 @@ describe("validateSave / readSave (DATA-001: a bad save must not brick the game)
   it("an empty-team save is corrupt-or-none, never ok", () => {
     memory.setItem(SAVE_KEY, JSON.stringify({ ...sampleSave, team: [] }));
     expect(readSave().status).not.toBe("ok");
+  });
+});
+
+describe("Dreamkeepers rename keeps old saves working", () => {
+  const legacy: SaveData = {
+    team: [{ id: "emberpup", level: 9, xp: 3, hp: 20 }],
+    caught: ["Emberpup", "Mothbit", "Glowbug Supreme"],
+    pos: { x: 0, z: 0 },
+    beaten: ["Ranger Bex", "Warden Pyra", "Champion Sol"],
+    bag: { "vale-ball": 3, "dew-potion": 1 },
+    crests: ["Ember"],
+  };
+
+  it("maps old species names to new ones and leaves summoned names alone", () => {
+    expect(migrateLegacyNames(legacy).caught).toEqual(["Lumkit", "Dozemoth", "Glowbug Supreme"]);
+  });
+
+  it("keeps a beaten Warden beaten under the Keeper name", () => {
+    expect(migrateLegacyNames(legacy).beaten).toEqual(["Ranger Bex", "Keeper Pyra", "Sol, the Waking Dreamer"]);
+  });
+
+  it("still validates an old bag of balls, now shown as chimes", () => {
+    expect(validateSave(legacy)).not.toBeNull();
+    expect(ITEMS["vale-ball"].name).toBe("Hum Chime");
   });
 });

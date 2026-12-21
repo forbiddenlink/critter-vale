@@ -1,7 +1,7 @@
 // MOVESETS + movesFor() cross the SPECIES/battle boundary and have no direct coverage:
 // battle.test.ts only exercises movesFor for the 4 species it happens to use in battle
 // scenarios. A newly-added species with no MOVESETS entry silently falls back to a
-// generic Tackle/Struggle pair (see movesFor) instead of failing loudly - that's a real
+// generic Nuzzle/Struggle pair (see movesFor) instead of failing loudly - that's a real
 // regression risk worth locking down.
 import { describe, it, expect } from "vitest";
 import { MOVESETS, movesFor } from "./battle";
@@ -12,9 +12,9 @@ describe("movesFor", () => {
     expect(() => movesFor("does-not-exist")).not.toThrow();
   });
 
-  it("falls back to a generic Tackle/Struggle pair for an unknown species", () => {
+  it("falls back to a generic Nuzzle/Struggle pair for an unknown species", () => {
     const [primary, secondary] = movesFor("does-not-exist");
-    expect(primary.name).toBe("Tackle");
+    expect(primary.name).toBe("Nuzzle");
     expect(secondary.name).toBe("Struggle");
   });
 
