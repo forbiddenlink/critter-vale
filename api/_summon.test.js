@@ -66,13 +66,13 @@ describe("api/summon handler", () => {
     expect(headersSeen[0].Authorization).toBe("Bearer test-key");
   });
 
-  it("starts image gen on fal gpt-image-2 and returns the run id", async () => {
+  it("starts image gen on fal GPT Image 2.5 Flare and returns the run id", async () => {
     const r = await call(handler, { body: { op: "gen", description: "a fox", element: "Ember" } });
     expect(r.code).toBe(200);
     expect(r.body).toEqual({ runId: "00000000-0000-4000-8000-000000000001" });
     expect(started[0]).toMatchObject({
       provider: "fal",
-      model: "openai/gpt-image-2",
+      model: "openai/gpt-image-2.5/flare/text-to-image",
       input: { image_size: "square_hd", output_format: "png", num_images: 1 },
     });
   });
