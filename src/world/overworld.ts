@@ -210,6 +210,8 @@ const BUILDINGS: Building[] = [
 ];
 
 const WORLD = 40;
+// The ground runs past the walkable area until the fog hides it, so the player never sees it stop.
+const GROUND = WORLD + 95;
 
 const KIND_MODEL: Record<Building["kind"], PropKind> = { home: "home", lab: "lab", post: "trading-post" };
 
@@ -605,9 +607,9 @@ export class Overworld {
   private buildGround() {
     // painted meadow, tiling about every 14 units (docs/VISUAL_SPEC.md)
     const meadow = meadowTexture();
-    meadow.repeat.set((WORLD * 2) / 14, (WORLD * 2) / 14);
+    meadow.repeat.set((GROUND * 2) / 14, (GROUND * 2) / 14);
     const mat = new THREE.MeshStandardMaterial({ map: meadow, roughness: 1 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, WORLD * 2), mat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND * 2, GROUND * 2), mat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -616,9 +618,9 @@ export class Overworld {
     // feather into the grass. Both paths share one texture laid along the plane's length.
     const PATH_W = 7;
     const dirt = pathTexture(4.5 / PATH_W);
-    dirt.repeat.set((WORLD * 2) / PATH_W, 1);
+    dirt.repeat.set((GROUND * 2) / PATH_W, 1);
     const pathMat = new THREE.MeshStandardMaterial({ map: dirt, roughness: 1, transparent: true, depthWrite: false });
-    const geo = new THREE.PlaneGeometry(WORLD * 2, PATH_W).rotateX(-Math.PI / 2);
+    const geo = new THREE.PlaneGeometry(GROUND * 2, PATH_W).rotateX(-Math.PI / 2);
     for (const [turn, y] of [[0, 0.02], [Math.PI / 2, 0.025]]) {
       const g = new THREE.Mesh(geo, pathMat);
       g.rotation.y = turn;
@@ -819,10 +821,22 @@ export class Overworld {
 
     // trees: trunk + stacked canopy, varied. Instanced: 4 draw calls (plus shadows) instead of 4 per tree.
     const trees: { x: number; z: number; green: THREE.Color }[] = [];
+    const spots: [number, number][] = [];
     for (let i = 0; i < 34; i++) {
       const x = (Math.random() - 0.5) * WORLD * 1.9;
       const z = (Math.random() - 0.5) * WORLD * 1.9;
       if (Math.abs(x) < 22 && Math.abs(z) < 22) continue;
+      spots.push([x, z]);
+    }
+    // a wood just outside the walkable area shows where the world stops
+    // (not on the camera's side, where the trees would hide the player)
+    const out = (): number => WORLD + 3 + Math.random() * 14;
+    for (let along = -WORLD - 12; along <= WORLD; along += 5) {
+      const a = along + Math.random() * 3;
+      if (Math.abs(a) < 5) continue; // keep the paths clear
+      spots.push([-out(), a], [out(), a], [a, -out()]);
+    }
+    for (const [x, z] of spots) {
       // HSL keeps every tree green; adding to a packed hex int carried across channels into navy/purple (VIS-001)
       const green = new THREE.Color().setHSL(0.3 + Math.random() * 0.06, 0.4 + Math.random() * 0.1, 0.3 + Math.random() * 0.08);
       trees.push({ x, z, green });
